@@ -34,8 +34,13 @@ node main.ts         # hand the entry in: copies game/ + screenshots/ and writes
 
 - `game/index.html` — page shell: 1280×720 stage, HUD (task, tide, lanterns, hint),
   minimap, full-map overlay and title card; loads `game/src/main.js` as a module.
-- `game/src/` — the game itself, plain ES modules: world layout, input, rendering,
-  audio, entities and the main loop.
+- `game/src/worldMap.js` — world layout: zones, paths, water, lanterns, collisions.
+- `game/src/renderCoast.js` — canvas rendering of the coast, village and sea.
+- `game/src/playerBoat.js` — player movement, wading and boat handling.
+- `game/src/throwAndSound.js` — thrown objects, per-surface sound and reactions.
+- `game/src/npcFishers.js` — fisher NPCs, dialogue and patrols.
+- `game/src/minimapHud.js` — minimap, full shore chart and HUD panels.
+- `game/src/main.js` — main loop, input, tide clock, lantern objective and shots.
 - `main.ts` — entry hand-in: copies `game/` and `screenshots/` to the output directory
   and writes `dossier.json` with the vendored make.fun library.
 - `serve.ts` — tiny local static server for playtesting.
