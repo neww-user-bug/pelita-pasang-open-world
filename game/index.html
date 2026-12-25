@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pelita Pasang — Tide Lanterns</title>
+<title>Pelita Pasang — Ring the Tide Bell: Flood or Drain 5 Districts</title>
 <style>
   :root{
     --ink:#fff4dc; --dim:#d8c9a8; --panel:rgba(24,20,38,.78); --panel2:rgba(38,28,52,.72);
@@ -78,25 +78,33 @@
   canvas#fullmap{width:min(72%,880px);height:auto;aspect-ratio:16/10;border-radius:14px;
     background:#1a2438;border:1px solid var(--edge);box-shadow:0 18px 50px rgba(0,0,0,.6)}
   #map-overlay .foot{font-style:italic;color:var(--dim);font-size:clamp(11px,1.25vw,16px)}
+  .act-btn{position:absolute;z-index:6;bottom:11%;pointer-events:auto;cursor:pointer;
+    font-family:Georgia,serif;font-size:clamp(13px,1.6vw,20px);color:var(--ink);
+    background:linear-gradient(160deg,var(--panel),var(--panel2));
+    border:1px solid var(--edge);border-radius:999px;padding:.55em 1.1em;
+    box-shadow:0 8px 26px rgba(0,0,0,.45)}
+  .act-btn:active{transform:scale(.96)}
+  #btn-bell{left:2%}
+  #btn-kite{right:2%}
   @media (max-width:700px){
     #hud-task{max-width:44%} #minimap-wrap{display:none} #controls{white-space:normal;text-align:center;width:96%}
   }
 </style>
 </head>
 <body>
-<main id="stage" aria-label="Pelita Pasang — Tide Lanterns">
+<main id="stage" aria-label="Pelita Pasang — Ring the Tide Bell">
   <canvas id="game" width="1280" height="720"></canvas>
   <div class="vignette"></div>
 
   <section class="hud panel" id="hud-task" aria-live="polite">
     <div class="label">Tonight&rsquo;s errand</div>
     <div id="hud-task-text">Light the five tide lanterns</div>
-    <div id="hud-task-sub">0/5 flames · Titipan 0/16 · Relik 0/22 — follow the amber ribbon.</div>
+    <div id="hud-task-sub">0/5 flames · Titipan 0/24 · Relik 0/30 · 5 districts — 🔔 B tide bell · 🪁 G kite.</div>
   </section>
 
   <section class="hud panel" id="hud-tide" aria-live="polite">
-    <div class="label">Tide</div>
-    <div id="hud-tide-text">Dusk &middot; ebbing</div>
+    <div class="label">🔔 Tide bell · B</div>
+    <div id="hud-tide-text">🔔 TIDE RISING</div>
     <div id="tide-bar"><div id="tide-fill"></div></div>
   </section>
 
@@ -114,22 +122,25 @@
   <section class="hud panel" id="hud-hint"><div id="hud-hint-text"></div></section>
 
   <footer class="hud panel" id="controls">
-    <span><b>WASD</b>/<b>&uarr;&darr;&larr;&rarr;</b> move</span>
-    <span><b>Shift</b> run</span>
-    <span><b>E</b> interact / board boat</span>
-    <span><b>Q</b> throw</span>
-    <span><b>Tab</b>/<b>1</b><b>2</b><b>3</b> stone &middot; bottle &middot; can</span>
-    <span><b>N</b> next errand (titipan)</span>
+    <span><b>WASD</b> move</span>
+    <span><b>E</b> interact/boat</span>
+    <span><b>Q</b> throw <b>1</b><b>2</b><b>3</b></span>
+    <span><b>N</b> errand</span>
+    <span><b>B</b> 🔔 tide bell flood/drain</span>
+    <span><b>G</b> 🪁 kite glide</span>
     <span><b>M</b> map</span>
   </footer>
+
+  <button class="act-btn" id="btn-bell" type="button">🔔 B · Tide Bell</button>
+  <button class="act-btn" id="btn-kite" type="button">🪁 G · Kite Glide</button>
 
   <div id="title-card">
     <div class="over">A coastal village at dusk</div>
     <h1>Pelita Pasang</h1>
-    <h2>Tide Lanterns</h2>
-    <p>Five lanterns guard the shore paths, and the tide is turning. Walk the village,
-       run its sixteen errands, gather tide relics on shore and sea, read the currents
-       and sailing wind, and light every flame before the water takes the road home.</p>
+    <h2>Ring the Tide Bell</h2>
+    <p>Ring the tide bell to flood the roads or drain the bay and walk its sandbars.
+       Glide a layangan kite across the water, sail, run 24 errands, gather 30 relics
+       across 5 districts, and light all five lanterns in any order.</p>
     <div class="begin">Press any movement key to begin</div>
   </div>
 

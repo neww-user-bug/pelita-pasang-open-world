@@ -91,6 +91,43 @@ const DECKS = [
 
 export const SPAWN = { x: 640, y: 1520 }; // village lane, banyan in sight
 
+// ------------------------------------------------- tide bells & kite spots
+// One bell post per district: ring it (B) and the sea flips HIGH (flood
+// the low roads, open the boat routes) or LOW (drain the bay, expose the
+// sandbar causeways). Kite launches sit on the high points; landing rings
+// are the safe places to come down across the bay and the coast.
+export const TIDE_BELLS = [
+  { id: 'bell-village', name: 'Lonceng Kampung', x: 610, y: 1615, district: 'village' },
+  { id: 'bell-market', name: 'Lonceng Pasar', x: 1855, y: 1045, district: 'market' },
+  { id: 'bell-pier', name: 'Lonceng Dermaga', x: 1775, y: 1975, district: 'pier' },
+  { id: 'bell-mangrove', name: 'Lonceng Bakau', x: 575, y: 755, district: 'mangrove' },
+  { id: 'bell-bay', name: 'Lonceng Teluk', x: 2820, y: 600, district: 'lighthouse' },
+];
+
+export const KITE_LAUNCHES = [
+  { id: 'kite-lighthouse', name: 'Layangan Mercusuar', x: 3145, y: 475, angle: Math.PI * 0.62, alt: 175 },
+  { id: 'kite-windmill', name: 'Layangan Kincir', x: 2380, y: 500, angle: Math.PI * 0.30, alt: 150 },
+  { id: 'kite-watchtower', name: 'Layangan Menara Jaga', x: 1160, y: 1015, angle: Math.PI * 0.15, alt: 140 },
+  { id: 'kite-mangrove', name: 'Layangan Pohon Keramat', x: 545, y: 385, angle: Math.PI * 0.35, alt: 135 },
+];
+
+export const KITE_LANDINGS = [
+  { id: 'land-bay-pier', name: 'Mendarat Dermaga Teluk', x: 2940, y: 785, r: 105 },
+  { id: 'land-market', name: 'Mendarat Pasar Pelita', x: 1740, y: 1275, r: 110 },
+  { id: 'land-south-beach', name: 'Mendarat Pantai Selatan', x: 2080, y: 1860, r: 110 },
+  { id: 'land-village', name: 'Mendarat Kampung', x: 760, y: 1520, r: 105 },
+];
+
+// Sandbar causeways: dry, walkable sand at LOW tide, drowned at HIGH.
+// The bay bar joins the bay's north and south shores on foot; the south
+// bar reaches out toward the offshore relics. Boats ground on them at
+// low tide — that trade (walk vs sail) is the bell's whole point.
+export const SANDBARS = [
+  { id: 'sandbar-bay', name: 'Jembatan Pasir Teluk', x: 2650, y: 1075, rx: 245, ry: 190, threshold: 0.45 },
+  { id: 'sandbar-south', name: 'Jembatan Pasir Selatan', x: 1180, y: 2135, rx: 300, ry: 95, threshold: 0.42 },
+  { id: 'sandbar-east', name: 'Jembatan Pasir Timur', x: 3230, y: 1995, rx: 260, ry: 90, threshold: 0.42 },
+];
+
 // ------------------------------------------------------------------- paths
 // The visible route network: dirt lanes linking districts, piers, lanterns.
 export const PATHS = [
@@ -131,8 +168,8 @@ function shorelineY(x) {
 // The bay: a channel entering from the east edge, rounded at its west end.
 // Returns signed distance-ish value: negative inside the water.
 function bayDistance(x, y, tide) {
-  const westEnd = 2400 - tide * 130;          // high tide pushes further west
-  const halfWidth = 175 + tide * 45;          // ...and widens the channel
+  const westEnd = 2450 - tide * 230;          // high tide pushes further west
+  const halfWidth = 145 + tide * 135;          // ...and widens over the shore road
   const centreY = 1075 + Math.sin(x * 0.0011) * 40;
   if (x >= westEnd) return Math.abs(y - centreY) - halfWidth;
   const dx = x - westEnd, dy = y - centreY;   // rounded cap at the west end
@@ -142,7 +179,7 @@ function bayDistance(x, y, tide) {
 // How far inland the water reaches at a point, as a signed margin:
 // negative = underwater. Tide 0..1 floods low ground first (beach, mud).
 function waterMargin(x, y, tide) {
-  const seaMargin = shorelineY(x) - tide * 110 - y; // + on land, - in sea
+  const seaMargin = shorelineY(x) - tide * 190 - y; // + on land, - in sea
   const bayMargin = bayDistance(x, y, tide);
   return Math.min(seaMargin, bayMargin);
 }
@@ -160,6 +197,13 @@ export function districtAt(x, y) {
 export function groundAt(x, y, tide = 0) {
   const t = Math.max(0, Math.min(1, tide));
   for (const deck of DECKS) if (inRect(x, y, deck)) return 'wood';
+
+  // Sandbars override the open water: exposed causeway at low tide,
+  // drowned (and sailable) once the bell rings the sea back up.
+  for (const s of SANDBARS) {
+    const nx = (x - s.x) / s.rx, ny = (y - s.y) / s.ry;
+    if (nx * nx + ny * ny <= 1) return t <= s.threshold ? 'sand' : 'water';
+  }
 
   const margin = waterMargin(x, y, t);
   if (margin < 0) return 'water';

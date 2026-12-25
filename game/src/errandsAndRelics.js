@@ -56,7 +56,7 @@ function spotOf(ref) {
 }
 
 // ------------------------------------------------------------- errand kinds
-// Six verbs, one per way the player already moves through the world:
+// Eight verbs, one per way the player moves through the world:
 // carrying on foot, gathering along the shore, visiting a landmark,
 // lighting a quest lantern, throwing for a splash, and sailing a leg.
 export const ERRAND_KINDS = Object.freeze({
@@ -66,10 +66,12 @@ export const ERRAND_KINDS = Object.freeze({
   light: { verb: 'Nyalakan', icon: '✧', blurb: 'Light the named tide lantern.' },
   throw: { verb: 'Lempar', icon: '➶', blurb: 'Land a throw inside the marked ring.' },
   sail: { verb: 'Berlayar', icon: '⛵', blurb: 'Sail the leg by boat; walking does not count.' },
+  bell: { verb: 'Dentangkan', icon: '🔔', blurb: 'Ring a tide bell and flip the sea HIGH or LOW.' },
+  glide: { verb: 'Terbang', icon: '🪁', blurb: 'Glide a layangan kite from a high point to the landing ring.' },
 });
 
 // ------------------------------------------------------------ village errands
-// Fourteen errands threading every district: the stilt village, the
+// Twenty-four errands threading every district: the stilt village, the
 // market plaza, the south piers, the mangrove swamp and the lighthouse
 // hill. Rewards are paid in koin pelita (coins) and kerang (shells);
 // `radius` is how close counts as "there", tuned per place so a crowded
@@ -193,6 +195,63 @@ export const VILLAGE_ERRANDS = Object.freeze([
     radius: 110, reward: { coins: 22, shells: 0 },
     hint: 'Kumpulkan 5 kerang/relik di darat dan laut, serahkan di Dermaga Utama.',
   },
+  {
+    id: 'errand-bell-flood-bay', kind: 'bell', district: 'lighthouse', bellMode: 'high',
+    title: 'Dentangkan Pasang Naik', giver: 'Pak Tua Mercusuar',
+    to: { x: 2820, y: 600, name: 'Lonceng Teluk' },
+    radius: 150, reward: { coins: 14, shells: 3 },
+    hint: 'Tekan B di Lonceng Teluk: air naik, jalan rendah banjir, jalur perahu terbuka.',
+  },
+  {
+    id: 'errand-bell-drain-sandbar', kind: 'bell', district: 'village', bellMode: 'low',
+    title: 'Surutkan Air, Munculkan Pasir', giver: 'Mak Sari',
+    to: { x: 610, y: 1615, name: 'Lonceng Kampung' },
+    radius: 150, reward: { coins: 14, shells: 3 },
+    hint: 'Tekan B di lonceng mana pun sampai TIDE LOW: jembatan pasir muncul untuk jalan kaki.',
+  },
+  {
+    id: 'errand-glide-bay-landing', kind: 'glide', district: 'lighthouse',
+    title: 'Layangan Menyeberangi Teluk', giver: 'Anak-anak kampung',
+    to: { x: 2940, y: 785, name: 'Mendarat Dermaga Teluk' },
+    radius: 105, reward: { coins: 18, shells: 4 },
+    hint: 'Tekan G di Layangan Mercusuar, kemudikan WASD, mendarat di cincin Dermaga Teluk.',
+  },
+  {
+    id: 'errand-glide-market-landing', kind: 'glide', district: 'market',
+    title: 'Terbang ke Pasar Pelita', giver: 'Bu Ratna, penjaga pasar',
+    to: { x: 1740, y: 1275, name: 'Mendarat Pasar Pelita' },
+    radius: 110, reward: { coins: 16, shells: 4 },
+    hint: 'Terbang dari Kincir Angin atau Menara Jaga, mendarat di cincin Pasar Pelita.',
+  },
+  {
+    id: 'errand-visit-bay-sandbar', kind: 'visit', district: 'pier', onFootOnly: true,
+    title: 'Jalan Kaki di Jembatan Pasir', giver: 'Kolektor dermaga',
+    to: { x: 2650, y: 1075, name: 'Jembatan Pasir Teluk' },
+    radius: 120, reward: { coins: 16, shells: 5 },
+    hint: 'Surutkan air dengan lonceng (TIDE LOW), lalu jalan kaki menyeberangi pasir teluk.',
+  },
+  {
+    id: 'errand-kite-string-windmill', kind: 'deliver', district: 'lighthouse',
+    title: 'Benang Layangan ke Kincir', giver: 'Nia, penjual kerajinan',
+    item: 'segulung benang layangan',
+    from: { landmark: 'market-arch' }, to: { landmark: 'windmill' },
+    radius: 90, reward: { coins: 12, shells: 3 },
+    hint: 'Ambil benang di Gerbang Pasar, antar ke Kincir Angin — lalu terbang pulang dengan G.',
+  },
+  {
+    id: 'errand-splash-sandbar', kind: 'throw', district: 'pier',
+    title: 'Cipratan di Pasir Surut', giver: 'Anak-anak kampung',
+    item: 'kerang pipih', to: { x: 1180, y: 2135, name: 'Jembatan Pasir Selatan' },
+    radius: 95, reward: { coins: 10, shells: 4 },
+    hint: 'Saat TIDE LOW, lempar ke lingkaran di jembatan pasir selatan.',
+  },
+  {
+    id: 'errand-light-pier-lantern', kind: 'light', district: 'pier',
+    title: 'Pelita di Ujung Dermaga', giver: 'Pak Darma, nelayan',
+    to: { lantern: 'lantern-pier' }, lanternId: 'lantern-pier',
+    radius: 90, reward: { coins: 12, shells: 3 },
+    hint: 'Nyalakan Pelita Dermaga — banjir jalan pantai? Dentangkan lonceng atau berlayar.',
+  },
 ].map((e) => Object.freeze({
   ...e,
   fromSpot: e.from ? spotOf(e.from) : null,
@@ -264,6 +323,14 @@ export function errandObjective(state, errand) {
       label: `Serahkan ke ${errand.giver} di ${errand.toSpot.name}`,
     };
   }
+  if (errand.kind === 'bell') {
+    return { x: errand.toSpot.x, y: errand.toSpot.y, done: false,
+      label: `🔔 B di lonceng — jadikan TIDE ${errand.bellMode === 'high' ? 'HIGH 🌊' : 'LOW 🏝'}` };
+  }
+  if (errand.kind === 'glide') {
+    return { x: errand.toSpot.x, y: errand.toSpot.y, done: false,
+      label: `🪁 G dari tempat tinggi — mendarat di ${errand.targetName}` };
+  }
   const verb = (ERRAND_KINDS[errand.kind] || {}).verb || 'Pergi ke';
   return {
     x: errand.toSpot.x, y: errand.toSpot.y, done: false,
@@ -291,6 +358,8 @@ function completeErrand(state, errand, events) {
 //   throwLandings: [{x, y}] throws that landed this frame (throw errands),
 //   relicsPicked: number picked up this frame (gather errands),
 //   boat: the boat object, when sailing (sail errands check its position),
+//   bellRings: [{mode}] tide-bell rings this frame (bell errands),
+//   glideLandings: [{x, y}] kite landings this frame (glide errands),
 // }
 // Returns event objects: errand-pickup, errand-progress, errand-complete,
 // errands-all-complete. Safe to call every frame with an empty context.
@@ -302,6 +371,8 @@ export function updateErrands(state, player, context = {}) {
   const landings = Array.isArray(ctx.throwLandings) ? ctx.throwLandings : [];
   const picked = Math.max(0, Math.floor(finite(ctx.relicsPicked, 0)));
   const boat = ctx.boat || null;
+  const bellRings = Array.isArray(ctx.bellRings) ? ctx.bellRings : [];
+  const glideLandings = Array.isArray(ctx.glideLandings) ? ctx.glideLandings : [];
 
   for (const errand of VILLAGE_ERRANDS) {
     if (state.completedIds.includes(errand.id)) continue;
@@ -337,7 +408,18 @@ export function updateErrands(state, player, context = {}) {
         completeErrand(state, errand, events);
       }
     } else if (errand.kind === 'visit') {
-      if (nearTarget) completeErrand(state, errand, events);
+      if (nearTarget && !(errand.onFootOnly && player.inBoat)) {
+        completeErrand(state, errand, events);
+      }
+    } else if (errand.kind === 'bell') {
+      if (bellRings.some((r) => r && r.mode === errand.bellMode)) {
+        completeErrand(state, errand, events);
+      }
+    } else if (errand.kind === 'glide') {
+      const landed = glideLandings.some(
+        (p) => p && distance(p.x, p.y, errand.toSpot.x, errand.toSpot.y) <= errand.radius,
+      );
+      if (landed) completeErrand(state, errand, events);
     } else if (errand.kind === 'light') {
       if (lit.has(errand.lanternId)) completeErrand(state, errand, events);
     } else if (errand.kind === 'throw') {
@@ -410,9 +492,20 @@ export const TIDE_RELICS = Object.freeze([
   { id: 'relic-wreck-bell', name: 'Lonceng Kapal Karam', kind: 'bell', x: 2920, y: 2210, sea: true, value: 10, district: 'pier' },
   { id: 'relic-village-offshore-shell', name: 'Kerang Lepas Kampung', kind: 'shell', x: 420, y: 2180, sea: true, value: 2, district: 'village' },
   // The bay channel and its mouth (boat required)
-  { id: 'relic-bay-pearl', name: 'Mutiara Teluk', kind: 'pearl', x: 2760, y: 1065, sea: true, value: 7, district: 'lighthouse' },
+  { id: 'relic-bay-pearl', name: 'Mutiara Teluk', kind: 'pearl', x: 2960, y: 1120, sea: true, value: 7, district: 'lighthouse' },
   { id: 'relic-bay-mouth-coin', name: 'Koin Mulut Teluk', kind: 'coin', x: 3320, y: 1090, sea: true, value: 6, district: 'lighthouse' },
   { id: 'relic-headland-shell', name: 'Kerang Tanjung', kind: 'shell', x: 3380, y: 2080, sea: true, value: 3, district: 'lighthouse' },
+  // Sandbar relics: dry and walkable only while the bell holds TIDE LOW
+  { id: 'relic-bay-sandbar-coin', name: 'Koin Jembatan Pasir', kind: 'coin', x: 2650, y: 1075, sea: false, value: 6, district: 'pier' },
+  { id: 'relic-south-sandbar-shell', name: 'Kerang Pasir Selatan', kind: 'shell', x: 1180, y: 2135, sea: false, value: 3, district: 'pier' },
+  { id: 'relic-east-sandbar-pearl', name: 'Mutiara Pasir Timur', kind: 'pearl', x: 3230, y: 1995, sea: false, value: 6, district: 'pier' },
+  // Village, market, mangrove and hill corners the errands pass by
+  { id: 'relic-stilt-house-bead', name: 'Manik Rumah Panggung', kind: 'bead', x: 330, y: 1700, sea: false, value: 2, district: 'village' },
+  { id: 'relic-market-lane-coin', name: 'Koin Gang Pasar', kind: 'coin', x: 1960, y: 1330, sea: false, value: 3, district: 'market' },
+  { id: 'relic-deep-mangrove-bell', name: 'Lonceng Kecil Bakau', kind: 'bell', x: 250, y: 300, sea: false, value: 5, district: 'mangrove' },
+  { id: 'relic-kite-tail-feather', name: 'Bulu Ekor Layangan', kind: 'feather', x: 2520, y: 430, sea: false, value: 4, district: 'lighthouse' },
+  // One more under the south sailing route
+  { id: 'relic-southwest-pearl', name: 'Mutiara Barat Daya', kind: 'pearl', x: 700, y: 2320, sea: true, value: 7, district: 'village' },
 ].map((r) => Object.freeze(r)));
 
 export const RELIC_PICKUP_RADIUS = 46;      // on foot, arm's reach and a step

@@ -57,10 +57,20 @@ await page.goto(`${base}/`, { waitUntil: 'load' });
 await page.waitForTimeout(600);
 const before = await page.evaluate(() => window.__pelita?.playerPos);
 await page.keyboard.press('Enter');
+await page.keyboard.press('b'); // ring village bell from spawn -> TIDE HIGH
 await page.keyboard.down('d');
 await page.waitForTimeout(600);
 await page.keyboard.up('d');
 const after = await page.evaluate(() => window.__pelita?.playerPos);
+// v4: bell rung at spawn above; sea must now read HIGH
+await page.waitForTimeout(400);
+const bellState = await page.evaluate(() => window.__pelita?.state);
+const buttons = await page.evaluate(() => ({
+  bell: !!document.getElementById('btn-bell'),
+  kite: !!document.getElementById('btn-kite'),
+  tideHud: document.getElementById('hud-tide-text')?.textContent || '',
+  taskSub: document.getElementById('hud-task-sub')?.textContent || '',
+}));
 await page.keyboard.press('m');
 await page.waitForTimeout(300);
 const mapVisible = await page.evaluate(() => {
@@ -68,9 +78,12 @@ const mapVisible = await page.evaluate(() => {
   return !!el && !el.hidden && getComputedStyle(el).display !== 'none';
 });
 
-console.log(JSON.stringify({ errors, shots,
+console.log(JSON.stringify({ errors, shots, bellState, buttons,
   moved: before && after ? Math.round(Math.hypot(after.x - before.x, after.y - before.y)) : null,
   before, after, mapVisible }, null, 1));
 await browser.close();
 server.close();
-process.exit(errors.length || !mapVisible ? 1 : 0);
+process.exit(errors.length || !mapVisible ||
+  bellState?.tideMode !== 'high' || !buttons.bell || !buttons.kite ||
+  !buttons.tideHud.includes('TIDE HIGH') ||
+  !buttons.taskSub.includes('/24') || !buttons.taskSub.includes('/30') ? 1 : 0);

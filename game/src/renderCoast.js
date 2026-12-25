@@ -10,7 +10,7 @@ const TAU = Math.PI * 2; const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const arr = (v) => (Array.isArray(v) ? v : []); const kindOf = (o) => String((o && (o.kind || o.type || o.name)) || '').toLowerCase();
 const px = (o) => num(o && (o.x !== undefined ? o.x : o.cx)); const py = (o) => num(o && (o.y !== undefined ? o.y : o.cy));
 // Deterministic hash noise so speckles never flicker between frames.
-function hash(x, y) { let h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return h - Math.floor(h); } function groundKind(x, y) { try { const g = groundAt(x, y);
+function hash(x, y) { let h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return h - Math.floor(h); } function groundKind(x, y, tide = 0) { try { const g = groundAt(x, y, tide);
 if (typeof g === 'string') return g.toLowerCase(); if (g && typeof g === 'object') return String(g.type || g.kind || g.name || 'grass').toLowerCase();
 if (typeof g === 'number') return ['water', 'sand', 'grass', 'wood', 'stone', 'mud'][g] || 'grass'; } catch (e) { /* fall through */ } return 'grass'; }
 function label(ctx, text, x, y, size = 13, fill = '#fff3d6') { if (!text) return; ctx.font = `700 ${size}px system-ui, sans-serif`; ctx.textAlign = 'center';
@@ -60,7 +60,7 @@ const sx2 = x + hash(x + i * 7, y + i) * TILE, sy2 = y + hash(x, y + i * 9) * TI
 if (Math.sin(time * 2.6 + sx2 * 0.3 + sy2) > 0.55) { ctx.beginPath();
 ctx.ellipse(sx2, sy2, 3.4, 1.1, 0, 0, TAU); ctx.fill(); } }
 // Foam where water kisses land.
-const dirs = [[TILE, 0], [-TILE, 0], [0, TILE], [0, -TILE]]; for (const [dx, dy] of dirs) { const g = groundKind(cx + dx, cy + dy);
+const dirs = [[TILE, 0], [-TILE, 0], [0, TILE], [0, -TILE]]; for (const [dx, dy] of dirs) { const g = groundKind(cx + dx, cy + dy, tide);
 if (!g.includes('water') && !g.includes('sea')) {
 // Scalloped lace of foam breathing in and out along the shore edge.
 const breathe = 0.5 + 0.5 * Math.sin(time * 2.0 + (x + y) * 0.045);
@@ -145,12 +145,12 @@ ctx.strokeStyle = i % 2 ? 'rgba(28,88,40,0.55)' : 'rgba(140,210,110,0.55)'; ctx.
 ctx.beginPath(); ctx.moveTo(bx, by);
 ctx.quadraticCurveTo(bx + sway, by - 5, bx + sway * 1.6, by - 8.5); ctx.stroke(); } } function drawTerrain(ctx, cam, time, tide) {
 const x0 = Math.floor(cam.x / TILE) * TILE, y0 = Math.floor(cam.y / TILE) * TILE; for (let y = y0; y < cam.y + cam.h + TILE; y += TILE) {
-for (let x = x0; x < cam.x + cam.w + TILE; x += TILE) { drawTile(ctx, groundKind(x + TILE / 2, y + TILE / 2), x, y, time, tide); } }
+for (let x = x0; x < cam.x + cam.w + TILE; x += TILE) { drawTile(ctx, groundKind(x + TILE / 2, y + TILE / 2, tide), x, y, time, tide); } }
 // Broad dusk light/shade drifts so no corner of the view sits flat.
 const cell = 290; const gx0 = Math.floor(cam.x / cell) * cell, gy0 = Math.floor(cam.y / cell) * cell;
 for (let gy = gy0; gy < cam.y + cam.h + cell; gy += cell) for (let gx = gx0; gx < cam.x + cam.w + cell; gx += cell) {
 const h1 = hash(gx / cell, gy / cell), h2 = hash(gy / cell + 9, gx / cell);
-const px2 = gx + h1 * cell, py2 = gy + h2 * cell; const gk = groundKind(px2, py2);
+const px2 = gx + h1 * cell, py2 = gy + h2 * cell; const gk = groundKind(px2, py2, tide);
 if (gk.includes('water') || gk.includes('sea')) {
 // Golden sun-path glittering on the sea.
 ctx.fillStyle = `rgba(255,170,92,${0.05 + h1 * 0.07})`; ctx.beginPath();
@@ -166,8 +166,11 @@ g.addColorStop(1, 'rgba(30,20,70,0.16)'); ctx.fillStyle = g; ctx.fillRect(cam.x,
 function polylineOf(p) { if (Array.isArray(p)) return p; if (p && Array.isArray(p.points)) return p.points; if (p && Array.isArray(p.pts)) return p.pts; return []; }
 function strokePath(ctx, pts, width, style, dash) { if (pts.length < 2) return; ctx.strokeStyle = style; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(px(pts[0]), py(pts[0])); for (let i = 1; i < pts.length; i++) ctx.lineTo(px(pts[i]), py(pts[i])); ctx.stroke();
-ctx.setLineDash([]); } function drawPaths(ctx) { for (const p of arr(PATHS)) { const pts = polylineOf(p); if (pts.length < 2) continue;
+ctx.setLineDash([]); } function drawPaths(ctx, tide = 0, time = 0) { for (const p of arr(PATHS)) { const pts = polylineOf(p); if (pts.length < 2) continue;
 strokePath(ctx, pts, 34, 'rgba(150,105,62,0.55)'); strokePath(ctx, pts, 27, '#dcb87e'); strokePath(ctx, pts, 19, '#e8cb96');
+// Flooded stretches: where the tide covers the lane, paint water + foam
+// over the dirt so a drowned road reads as drowned, not as a causeway.
+if (tide > 0.45) { ctx.lineCap = 'round'; for (let i = 0; i < pts.length - 1; i++) { const ax = px(pts[i]), ay = py(pts[i]), bx = px(pts[i + 1]), by = py(pts[i + 1]); const len = Math.hypot(bx - ax, by - ay) || 1; const steps = Math.ceil(len / 16); for (let k = 0; k < steps; k++) { const u0 = k / steps, u1 = (k + 1) / steps, mx = ax + (bx - ax) * (u0 + u1) / 2, my = ay + (by - ay) * (u0 + u1) / 2; let g = ''; try { g = groundAt(mx, my, tide); } catch (e) { g = ''; } if (g !== 'water') continue; ctx.strokeStyle = 'rgba(20,105,140,0.92)'; ctx.lineWidth = 35; ctx.beginPath(); ctx.moveTo(ax + (bx - ax) * u0, ay + (by - ay) * u0); ctx.lineTo(ax + (bx - ax) * u1, ay + (by - ay) * u1); ctx.stroke(); ctx.strokeStyle = `rgba(220,248,242,${0.35 + 0.25 * Math.sin(time * 2.4 + mx * 0.05)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ax + (bx - ax) * u0, ay + (by - ay) * u0 - 9); ctx.lineTo(ax + (bx - ax) * u1, ay + (by - ay) * u1 - 9); ctx.stroke(); } } }
 // Edge stones dotted along both sides.
 ctx.fillStyle = '#9b8f83'; for (let i = 0; i < pts.length - 1; i++) { const ax = px(pts[i]), ay = py(pts[i]), bx = px(pts[i + 1]), by = py(pts[i + 1]);
 const len = Math.hypot(bx - ax, by - ay) || 1; const nx = -(by - ay) / len, ny = (bx - ax) / len; for (let d = 14; d < len; d += 34) { for (const s of [-1, 1]) {
@@ -362,9 +365,9 @@ const LS = k.includes('lighthouse') ? 1.30 : k.includes('windmill') || k.include
 ctx.scale(LS, LS); pool(ctx, 0, 8, 86, 0.20);
 if (k.includes('lighthouse') || k.includes('light')) { shadow(ctx, 0, 6, 40, 12);
 // Rotating beam first, behind the tower.
-const a = time * 0.55; for (const s of [0, Math.PI]) { const ba = a + s; const grad = ctx.createLinearGradient(0, -150, Math.cos(ba) * 260, -150 + Math.sin(ba) * 260);
-grad.addColorStop(0, 'rgba(255,230,160,0.40)'); grad.addColorStop(1, 'rgba(255,230,160,0)'); ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(0, -150);
-ctx.lineTo(Math.cos(ba - 0.09) * 260, -150 + Math.sin(ba - 0.09) * 260); ctx.lineTo(Math.cos(ba + 0.09) * 260, -150 + Math.sin(ba + 0.09) * 260); ctx.closePath(); ctx.fill();
+const a = time * 0.55; for (const s of [0, Math.PI]) { const ba = a + s; const grad = ctx.createLinearGradient(0, -150, Math.cos(ba) * 330, -150 + Math.sin(ba) * 330);
+grad.addColorStop(0, 'rgba(255,232,165,0.62)'); grad.addColorStop(1, 'rgba(255,230,160,0)'); ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(0, -150);
+ctx.lineTo(Math.cos(ba - 0.10) * 330, -150 + Math.sin(ba - 0.10) * 330); ctx.lineTo(Math.cos(ba + 0.10) * 330, -150 + Math.sin(ba + 0.10) * 330); ctx.closePath(); ctx.fill();
 }
 // Rocky plinth + keeper's cottage with its own lit window.
 ctx.fillStyle = '#6d7288'; ctx.beginPath(); ctx.moveTo(-58, 8); ctx.lineTo(-40, -14);
@@ -713,7 +716,7 @@ w: num(camIn.w, (ctx.canvas && ctx.canvas.width) || 960), h: num(camIn.h, (ctx.c
 const tide = clamp(num(st.tide, 0.5), 0, 1); const rain = clamp(num(st.rain), 0, 1); const player = st.player || null; const boat = st.boat || null;
 const target = st.target || null; const inView = (x, y, m = 90) => x > cam.x - m && x < cam.x + cam.w + m && y > cam.y - m && y < cam.y + cam.h + m;
 ctx.save(); ctx.translate(-cam.x, -cam.y);
-drawTerrain(ctx, cam, time, tide); drawPaths(ctx); drawRoute(ctx, arr(st.routePoints), time); for (const p of arr(PIERS)) {
+drawTerrain(ctx, cam, time, tide); drawPaths(ctx, tide, time); drawRoute(ctx, arr(st.routePoints), time); for (const p of arr(PIERS)) {
 if (inView(px(p) + num(p && p.w) / 2, py(p) + num(p && p.h) / 2, 260)) drawPierShape(ctx, p, time); } for (const d of arr(DISTRICTS)) {
 if (inView(px(d), py(d), 320)) drawDistrictSign(ctx, d, time); }
 // Y-sorted layer: props, landmarks, lanterns, dogs, boat, player.
@@ -723,7 +726,7 @@ if (!inView(px(l), py(l), 130)) return; const isTarget = !!target && Math.hypot(
 layer.push({ y: py(l), fn: () => drawLantern(ctx, l, isLit(l, i, st.lanternsLit), time, isTarget) }); }); for (const dog of arr(st.dogs)) {
 if (inView(px(dog), py(dog), 90)) layer.push({ y: py(dog), fn: () => drawDog(ctx, dog, time) }); } if (boat && inView(px(boat), py(boat), 180)) {
 layer.push({ y: py(boat) + 8, fn: () => paintBoat(ctx, boat, time, player && player.inBoat ? player : null) }); } if (player && !player.inBoat) { layer.push({ y: py(player),
-fn: () => drawCharacter(ctx, px(player), py(player), { dir: player.dir, moving: player.moving, running: player.running, throwKind: player.throwKind, time, }), }); }
+fn: () => drawCharacter(ctx, px(player), py(player) - (st.gliding ? 44 : 0), { dir: player.dir === 'left' ? -1 : 1, moving: player.moving, running: player.running, throwKind: st.gliding ? null : player.throwKind, time, scale: st.gliding ? 1.85 : 1 }), }); }
 layer.sort((a, b) => a.y - b.y); for (const item of layer) item.fn();
 // Fireflies wandering the dusk air across the whole view.
 for (let i = 0; i < 22; i++) { const seed = hash(i * 13.7, 5.1);
