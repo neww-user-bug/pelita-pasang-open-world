@@ -91,7 +91,7 @@
   <section class="hud panel" id="hud-task" aria-live="polite">
     <div class="label">Tonight&rsquo;s errand</div>
     <div id="hud-task-text">Light the five tide lanterns</div>
-    <div id="hud-task-sub">Follow the shore paths — the village sleeps until every flame is lit.</div>
+    <div id="hud-task-sub">0/5 flames · Titipan 0/16 · Relik 0/22 — follow the amber ribbon.</div>
   </section>
 
   <section class="hud panel" id="hud-tide" aria-live="polite">
@@ -119,6 +119,7 @@
     <span><b>E</b> interact / board boat</span>
     <span><b>Q</b> throw</span>
     <span><b>Tab</b>/<b>1</b><b>2</b><b>3</b> stone &middot; bottle &middot; can</span>
+    <span><b>N</b> next errand (titipan)</span>
     <span><b>M</b> map</span>
   </footer>
 
@@ -127,14 +128,15 @@
     <h1>Pelita Pasang</h1>
     <h2>Tide Lanterns</h2>
     <p>Five lanterns guard the shore paths, and the tide is turning. Walk the village,
-       cross the shallows by boat, and light every flame before the water takes the road home.</p>
+       run its sixteen errands, gather tide relics on shore and sea, read the currents
+       and sailing wind, and light every flame before the water takes the road home.</p>
     <div class="begin">Press any movement key to begin</div>
   </div>
 
   <div id="map-overlay" hidden>
     <div class="label">Pelita Pasang &mdash; shore chart</div>
     <canvas id="fullmap" width="880" height="550"></canvas>
-    <div class="foot">Amber marks are lanterns still dark. Press <b>M</b> to fold the chart away.</div>
+    <div class="foot">Amber marks are lanterns still dark; the ribbon is your route. Press <b>M</b> to fold the chart away, <b>N</b> for the next errand.</div>
   </div>
 </main>
 <script type="module" src="src/main.js"></script>

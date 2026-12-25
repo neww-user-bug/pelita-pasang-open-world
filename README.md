@@ -5,23 +5,35 @@
 # Pelita Pasang — Tide Lanterns
 
 A seamless coastal open world in plain canvas 2D — no libraries, no network, runs offline.
-At dusk in a stilt-house fishing village, five tide lanterns guard the shore paths and the
-water is turning. Wander freely between village lanes, mangrove shallows, a jetty and open
-sea; board the boat to cross water you cannot wade, and light every lantern before the
-rising tide floods the road home. Thrown stones, bottles and cans splash and clatter where
-they land — sound carries across the shore, and the village notices.
+At dusk, the tide is turning across five districts — Kampung Panggung, Pasar Pelita,
+Dermaga Selatan, Hutan Bakau and Bukit Mercusuar — and five tide lanterns, one in each
+district, guard the shore paths. Roam freely on foot through village lanes, market plaza,
+mangrove mud and lighthouse hill, or take the boat out over open sea. Light every lantern
+before the rising tide floods the low road home.
+
+There is more to do than the lanterns. Sixteen village errands send you carrying, fetching,
+delivering and throwing your way across the coast, and twenty-two tide relics lie hidden
+on land and at sea for anyone who explores. Villagers go about their own rounds — fishers,
+sellers, children and elders with errands of their own — and they notice what you do:
+thrown stones, bottles and cans splash and clatter where they land, and sound carries.
+At sea, currents drift the hull sideways and the sailing wind hurries a tailwind crossing
+or makes a headwind one labour, so the water is a route to read, not just to cross.
 
 ## How to play
 
-- **WASD / arrow keys** — move (walk the lanes, wade the shallows, steer the boat)
+- **WASD / arrow keys** — move: walk the lanes, wade the shallows, steer the boat
 - **Shift** — run
-- **E** — interact: light a lantern, talk, board or leave the boat
-- **Q** — throw the selected object toward where you face
-- **Tab** or **1 / 2 / 3** — choose stone, bottle or can
-- **M** — open or fold away the full shore chart (a minimap rides in the corner)
+- **E** — interact: light a lantern, talk to a villager, board or leave the boat
+- **Q** — throw the selected object toward where you face (or toward the mouse)
+- **1 / 2 / 3** — choose stone, bottle or can to throw
+- **N** — pin the next village errand and show its objective
+- **M** or **Tab** — open or fold away the full shore chart (a minimap rides in the corner)
+- **Esc** — close the shore chart
 
 Light all five lanterns, in any order, before the tide clock runs out. Watch the tide
-panel: as the water rises, low paths flood and the boat becomes the only way through.
+panel: as the water rises, low paths flood, shallows deepen and the boat becomes the only
+way through. Between lanterns, follow the pinned errand, hunt the tide relics, mind the
+currents and wind when sailing, and listen — a well-thrown bottle can turn heads.
 
 ## Run it
 
@@ -34,13 +46,17 @@ node main.ts         # hand the entry in: copies game/ + screenshots/ and writes
 
 - `game/index.html` — page shell: 1280×720 stage, HUD (task, tide, lanterns, hint),
   minimap, full-map overlay and title card; loads `game/src/main.js` as a module.
-- `game/src/worldMap.js` — world layout: zones, paths, water, lanterns, collisions.
-- `game/src/renderCoast.js` — canvas rendering of the coast, village and sea.
-- `game/src/playerBoat.js` — player movement, wading and boat handling.
-- `game/src/throwAndSound.js` — thrown objects, per-surface sound and reactions.
-- `game/src/npcFishers.js` — fisher NPCs, dialogue and patrols.
+- `game/src/worldMap.js` — world layout: the five districts, landmarks, paths, water,
+  piers, lanterns, props and collisions.
+- `game/src/renderCoast.js` — canvas rendering of the coast, districts and sea.
+- `game/src/playerBoat.js` — player movement on foot, wading and boat handling.
+- `game/src/throwAndSound.js` — throwables, per-surface sound and villager reactions.
+- `game/src/npcFishers.js` — NPC villagers, dialogue, errand rounds and patrols.
+- `game/src/errandsAndRelics.js` — the 16 village errands, 22 tide relics, sea currents
+  and sailing wind, plus their markers and HUD.
 - `game/src/minimapHud.js` — minimap, full shore chart and HUD panels.
-- `game/src/main.js` — main loop, input, tide clock, lantern objective and shots.
+- `game/src/main.js` — main loop, input, tide clock, tide flooding, lantern objective,
+  errand/relic/sea updates and shots.
 - `main.ts` — entry hand-in: copies `game/` and `screenshots/` to the output directory
   and writes `dossier.json` with the vendored make.fun library.
 - `serve.ts` — tiny local static server for playtesting.

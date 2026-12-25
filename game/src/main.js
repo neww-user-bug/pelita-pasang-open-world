@@ -1,11 +1,15 @@
 // Pelita Pasang — Tide Lanterns: integration layer wiring world, renderer,
 // player/boat, sound, fishers and HUD into one open-world errand.
-import { WORLD, DISTRICTS, LANDMARKS, LANTERNS, PIERS, SPAWN, groundAt, districtAt } from './worldMap.js';
+import { WORLD, DISTRICTS, LANDMARKS, LANTERNS, PIERS, SPAWN, groundAt, districtAt, isWater } from './worldMap.js';
 import { drawWorld } from './renderCoast.js';
 import { createPlayer, createBoat, updatePlayer, tryBoardOrLeave, throwThrowable, updateThrowable } from './playerBoat.js';
 import { createSoundKit } from './throwAndSound.js';
 import { createFishers, updateFishers } from './npcFishers.js';
 import { drawMinimap, drawFullMap, routeRibbonPoints, updateHud } from './minimapHud.js';
+import { createErrandState, createRelicState, updateErrands, collectRelicsNear,
+  applyCurrentsAndWind, pinNextErrand, activeErrand, errandObjective,
+  errandSummary, relicCounts, drawRelicMarkers, drawCurrentArrows,
+  drawErrandTargetMarker, drawErrandsRelicsHud } from './errandsAndRelics.js';
 
 const VIEW_W = 1280;
 const VIEW_H = 720;
@@ -47,8 +51,16 @@ const sound = createSoundKit();
 const lanternsLit = new Set();
 const throwables = [];
 const particles = [];
+const errands = createErrandState(); // 16 village errands, one pinned
+const relics = createRelicState(); // 22 tide relics, land + sea
+const throwLandings = []; // throws landed this frame, for throw errands
+let seaInfo = null; // last applyCurrentsAndWind reading, for HUD + drift
 const camera = { x: 0, y: 0, w: VIEW_W, h: VIEW_H };
+let camBiasX = 0; // shot staging only: centre the hull against look-ahead
 let camBiasY = 0; // shot staging only: frame a landmark above the player
+let viewZoom = 1; // shot staging only: >1 cover/market, <1 whole lighthouse
+const viewW = () => VIEW_W / viewZoom;
+const viewH = () => VIEW_H / viewZoom;
 
 let time = 0; // seconds since load (animation)
 let playTime = 0; // seconds since title dismissed
@@ -167,6 +179,7 @@ function throwSelected(aimAngle) {
 }
 
 function onThrowableLanded(p) {
+  throwLandings.push({ x: p.x, y: p.y }); // throw errands read this
   sound.landOnSurface(p.kind, groundAt(p.x, p.y, tide), rain);
   burstSparks(p.x, p.y, 8, ['#cfe8ff', '#e3c98f', '#ffffff']);
   for (const dog of dogs) {
@@ -186,6 +199,61 @@ function updateThrowables(dt) {
     const wasLanded = p.landed;
     if (updateThrowable(p, dt) && !wasLanded) onThrowableLanded(p);
     if (p.landed && (p.age = (p.age || 0) + dt) > 6) throwables.splice(i, 1);
+  }
+}
+
+// Errands, relics and the sea, once per frame after the player has moved:
+// pickups/completions from position + lit lanterns + throw landings, relic
+// pickup on foot or from the hull, and current drift + wind on the boat.
+function updateErrandsRelicsSea(dt) {
+  if (player.inBoat) {
+    seaInfo = applyCurrentsAndWind(boat, dt, playTime, tide);
+    // Wind scales drive: tailwinds hurry her, headwinds make her labour.
+    if (boat.speed > 4) {
+      boat.speed = clamp(boat.speed * (1 + (seaInfo.windFactor - 1) * dt * 1.1), 0, 380);
+    }
+    // Currents carry the hull sideways of her heading (playerBoat owns
+    // speed/angle, so drift is a separate displacement, land-checked).
+    const cur = seaInfo.current;
+    if (cur && (cur.vx || cur.vy)) {
+      const nx = clamp(boat.x + cur.vx * dt * 0.6, 30, WORLD.w - 30);
+      const ny = clamp(boat.y + cur.vy * dt * 0.6, 30, WORLD.h - 30);
+      if (isWater(nx, boat.y, tide)) boat.x = nx;
+      if (isWater(boat.x, ny, tide)) boat.y = ny;
+      player.x = boat.x;
+      player.y = boat.y;
+    }
+    boat.vx = Math.cos(boat.angle) * boat.speed + (cur ? cur.vx * 0.6 : 0);
+    boat.vy = Math.sin(boat.angle) * boat.speed + (cur ? cur.vy * 0.6 : 0);
+    player.vx = boat.vx;
+    player.vy = boat.vy;
+  } else {
+    seaInfo = applyCurrentsAndWind(boat, 0, playTime, tide); // wind reading only
+  }
+  const picked = collectRelicsNear(relics, player.inBoat ? boat : player,
+    { inBoat: !!player.inBoat });
+  for (const ev of picked) {
+    setBanner(ev.message, 2.8);
+    hintText = `Relik ${relicCounts(relics).found}/${relicCounts(relics).total} — ${ev.name}`;
+    burstSparks(player.x, player.y - 18, 16, ['#ffe9b0', '#7fd4c9', '#ffffff']);
+    if (sound.bell) sound.bell();
+  }
+  const events = updateErrands(errands, player, {
+    litLanternIds: lanternsLit,
+    throwLandings: throwLandings.splice(0),
+    relicsPicked: picked.length,
+    boat,
+  });
+  for (const ev of events) {
+    if (ev.type === 'errand-complete' || ev.type === 'errands-all-complete') {
+      setBanner(ev.message, 4);
+      burstSparks(player.x, player.y - 26, 30, ['#ffd34d', '#7fd4c9', '#fff3d6']);
+      sound.lanternLit();
+    } else if (ev.type === 'errand-pickup') {
+      setBanner(ev.message, 3.2);
+    } else if (ev.message) {
+      hintText = ev.message;
+    }
   }
 }
 
@@ -285,6 +353,13 @@ if (typeof window !== 'undefined') {
     else if (e.code === 'Digit1') selectKind(0);
     else if (e.code === 'Digit2') selectKind(1);
     else if (e.code === 'Digit3') selectKind(2);
+    else if (e.code === 'KeyN') {
+      const next = pinNextErrand(errands);
+      if (next) {
+        const obj = errandObjective(errands, next);
+        setBanner(`Titipan: ${next.title} — ${obj ? obj.label : next.hint}`, 3.4);
+      } else setBanner('Semua titipan kampung selesai', 3);
+    }
     else if (e.code === 'KeyM' || e.code === 'Tab') { e.preventDefault(); toggleMap(); }
     else if (e.code === 'Escape' && mapOpen) toggleMap(false);
   });
@@ -304,7 +379,8 @@ function selectKind(index) {
   hintText = `${selectedKind[0].toUpperCase()}${selectedKind.slice(1)} selected — Q or click to throw`;
 }
 
-const mouseAngle = () => Math.atan2(camera.y + mouse.y - player.y, camera.x + mouse.x - player.x);
+const mouseAngle = () => Math.atan2(camera.y + mouse.y / viewZoom - player.y,
+  camera.x + mouse.x / viewZoom - player.x);
 
 if (canvas && canvas.addEventListener) {
   canvas.addEventListener('mousemove', (e) => {
@@ -341,7 +417,12 @@ function computeHint() {
   }
   if (player.inBoat) {
     const nearPier = PIERS.some((p) => dist(boat.x, boat.y, p.x, p.y) < 190);
-    return nearPier ? 'E — step ashore' : 'Row toward a pier to land · M for the chart';
+    if (nearPier) return 'E — step ashore';
+    const sea = seaInfo && seaInfo.wind
+      ? `Angin ke ${seaInfo.wind.label} · ${seaInfo.feel}` +
+        (seaInfo.current && seaInfo.current.name ? ` · ${seaInfo.current.name}` : '')
+      : 'Row toward a pier to land';
+    return `${sea} · M chart · N titipan`;
   }
   if (dist(player.x, player.y, boat.x, boat.y) < 150) return 'E — board the boat';
   if (tide > 0.7) return '⚠ High tide — low paths are under water';
@@ -352,7 +433,8 @@ function computeHint() {
 function hudState() {
   return { player, boat, target, lanternsLit, tide, rain, time, task: taskText(),
     hint: computeHint(), tideRising: playTime < TIDE_SECONDS, routePoints,
-    dogs, npcs, throwables };
+    dogs, npcs, throwables, errands, relics, sea: seaInfo,
+    errandSummary: errandSummary(errands), relicCounts: relicCounts(relics) };
 }
 
 function paintHud() {
@@ -361,9 +443,17 @@ function paintHud() {
   if (!taskEl) { updateHud(state); return; } // fall back to the HUD module
   taskEl.textContent = state.task;
   const sub = $('hud-task-sub');
-  if (sub) sub.textContent = won
-    ? 'The shore paths glow from banyan to lighthouse.'
-    : `${lanternsLit.size} of ${LANTERNS.length} flames lit — follow the amber ribbon.`;
+  if (sub) {
+    const es = errandSummary(errands);
+    const rc = relicCounts(relics);
+    const pinned = activeErrand(errands);
+    const obj = pinned ? errandObjective(errands, pinned) : null;
+    sub.textContent = won
+      ? `The shore paths glow · Titipan ${es.done}/${es.total} · Relik ${rc.found}/${rc.total}`
+      : `${lanternsLit.size}/${LANTERNS.length} flames · Titipan ${es.done}/${es.total} · ` +
+        `Relik ${rc.found}/${rc.total} · Koin ${es.coins}` +
+        (obj ? ` — ${obj.label} (N ganti)` : '');
+  }
   const tideEl = $('hud-tide-text');
   if (tideEl) {
     const pct = Math.round(tide * 100);
@@ -384,8 +474,8 @@ function paintHud() {
 function updateCamera(dt, snap = false) {
   const lookX = clamp((player.vx || 0) * 0.45, -110, 110);
   const lookY = clamp((player.vy || 0) * 0.45, -80, 80);
-  const wantX = clamp(player.x + lookX - VIEW_W / 2, 0, Math.max(0, WORLD.w - VIEW_W));
-  const wantY = clamp(player.y + lookY + camBiasY - VIEW_H / 2, 0, Math.max(0, WORLD.h - VIEW_H));
+  const wantX = clamp(player.x + lookX + camBiasX - viewW() / 2, 0, Math.max(0, WORLD.w - viewW()));
+  const wantY = clamp(player.y + lookY + camBiasY - viewH() / 2, 0, Math.max(0, WORLD.h - viewH()));
   if (snap) { camera.x = wantX; camera.y = wantY; return; }
   const k = 1 - Math.exp(-5.5 * dt);
   camera.x += (wantX - camera.x) * k;
@@ -435,6 +525,7 @@ function update(dt) {
   updateFishers(npcs, dt, player);
   updateDogs(dt);
   updateThrowables(dt);
+  updateErrandsRelicsSea(dt);
   updateParticles(dt);
   updateWeather(dt);
   routeTimer -= dt;
@@ -451,11 +542,30 @@ function update(dt) {
 
 function render() {
   if (!ctx) return;
-  drawWorld(ctx, { camera, time, tide, rain, player, boat, target, lanternsLit,
-    routePoints, dogs, npcs, throwables,
+  const view = { w: viewW(), h: viewH() };
+  ctx.save();
+  if (viewZoom !== 1) ctx.scale(viewZoom, viewZoom);
+  // Shot mode only: the renderer draws fishers at (x - camera) inside an
+  // already camera-translated context, so staged NPCs would land a whole
+  // camera-width off-frame; pre-offset copies put them where staged.
+  const shotNpcs = shotMode
+    ? npcs.map((n) => ({ ...n, x: n.x + camera.x, y: n.y + camera.y })) : npcs;
+  drawWorld(ctx, { camera: { x: camera.x, y: camera.y, w: view.w, h: view.h },
+    time, tide, rain, player, boat, target, lanternsLit,
+    routePoints, dogs, npcs: shotNpcs, throwables, errands, relics, sea: seaInfo,
     banner: bannerTimer > 0 ? bannerText : '',
     districtName: districtBannerTimer > 0 && currentDistrict ? currentDistrict.name : '' });
+  // Sea + errand layer over the world: current arrows on the water, glinting
+  // relics, and the pinned errand's pulsing target ring.
+  drawCurrentArrows(ctx, camera, time, tide, view);
+  drawRelicMarkers(ctx, relics, camera, time, view);
+  drawErrandTargetMarker(ctx, errands, camera, time, view);
   drawParticles();
+  ctx.restore();
+  if (!mapOpen && shotMode !== 3) { // boat shot: keep the water/arrows clear
+    drawErrandsRelicsHud(ctx, errands, relics,
+      { x: 14, y: VIEW_H - 196, w: 322, sea: player.inBoat ? seaInfo : null });
+  }
   paintHud();
   if (minimapCtx && frameCount % 2 === 0) drawMinimap(minimapCtx, hudState());
   if (mapOpen && fullmapCtx && frameCount % 2 === 0) drawFullMap(fullmapCtx, hudState());
@@ -470,40 +580,123 @@ function stageShot(n) {
   started = true;
   if (titleCard) titleCard.classList.add('hidden');
   const byId = (id) => LANTERNS.find((l) => l.id === id);
-  if (n === 1 || n === 2) {
+  const hide = (...ids) => { for (const id of ids) { const el = $(id); if (el) el.style.display = 'none'; } };
+  const seedProgress = (done, pinned, carrying, coins, shells, found) => {
+    errands.completedIds = done;
+    errands.pinnedId = pinned;
+    errands.carrying = carrying;
+    errands.coins = coins;
+    errands.shells = shells;
+    relics.collectedIds = found;
+    relics.shells = found.filter((id) => id.includes('shell')).length;
+    relics.value = found.length * 2;
+  };
+  const stageNpc = (i, x, y, activity, dirX = 1) => {
+    const npc = npcs[i];
+    if (npc) Object.assign(npc, { x, y, tx: x, ty: y, state: 'pause',
+      activity, say: '', sayTimer: 0, timer: 999, dirX, dirY: 0 });
+  };
+  if (n === 1) {
+    // Cover: hero on the village lane among the stilt houses, lit banyan
+    // lantern + great banyan west, village well (errand ring) south, amber
+    // route running north-east to the market lantern, task panel and
+    // minimap both in frame. Camera biased north so the banyan fits whole.
+    viewZoom = 1.18;
+    camBiasY = -70;
+    lanternsLit.add(byId('lantern-village').id);
+    lanternsLit.add(byId('lantern-pier').id);
+    Object.assign(player, { x: 770, y: 1460, vx: 90, vy: -40, moving: true,
+      dir: 'right', faceAngle: -0.45, throwKind: 'stone' });
+    Object.assign(boat, { x: 620, y: 2090, angle: -0.4, speed: 0, vx: 0, vy: 0 });
+    seedProgress(['errand-nets-to-racks', 'errand-visit-watchtower'],
+      'errand-rice-to-well', 'errand-rice-to-well', 11, 3,
+      ['relic-banyan-shell', 'relic-well-coin', 'relic-village-pier-shell', 'relic-coast-path-coin']);
+    stageNpc(0, 700, 1385, 'mending nets');
+    stageNpc(1, 880, 1520, 'carrying fish', -1);
+    stageNpc(2, 610, 1585, 'gathering shells');
+    tide = 0.34;
+    rain = 0;
+    currentDistrict = DISTRICTS.find((x) => x.id === 'village');
+    districtBannerTimer = 0; // feet label would collide with the well label
+    setBanner('', 0);
+    hide('hud-hint');
+  } else if (n === 2) {
+    // Map shot: chart only — every other HUD panel hidden, nothing on top.
     player.x = SPAWN.x;
     player.y = SPAWN.y;
     player.dir = 'up';
     player.faceAngle = -Math.PI / 2;
     lanternsLit.add(byId('lantern-village').id);
+    seedProgress(['errand-rice-to-well', 'errand-visit-watchtower'],
+      'errand-nets-to-racks', null, 11, 3,
+      ['relic-banyan-shell', 'relic-well-coin', 'relic-village-pier-shell', 'relic-coast-path-coin']);
     tide = 0.32;
     rain = 0;
-    const d = districtAt(player.x, player.y) || DISTRICTS.find((x) => x.id === 'village');
-    currentDistrict = d;
-    if (d) { setBanner(d.name, 999); districtBannerTimer = 999; }
-    if (n === 2) toggleMap(true);
+    currentDistrict = districtAt(player.x, player.y);
+    setBanner('', 0);
+    hide('hud-task', 'hud-tide', 'hud-right', 'hud-hint', 'controls');
+    refreshRoute();
+    toggleMap(true);
   } else if (n === 3) {
+    // Boat shot: hull hero-sized (2.1x the old wide framing) and centred
+    // in the lower-middle on open bay water, wake astern, bay-current
+    // arrows drifting north, west and south of her, bay pier to starboard.
+    // At this zoom the lighthouse/windmill/shrine (bases y 520-560) cannot
+    // share the frame with bay water and a lower-middle hull, so the
+    // shore, palms and pier carry the background instead of cropped feet.
+    viewZoom = 1.45;
+    camBiasX = -87; // cancel look-ahead: hull dead centre horizontally
+    camBiasY = -98; // hull at ~72% height, arrow row astern in frame
     lanternsLit.add(byId('lantern-village').id);
     lanternsLit.add(byId('lantern-pier').id);
-    // North edge of the bay water east of the bay pier; camera biased north
-    // so the lighthouse tower, pier deck, boat and sea share the frame.
-    boat.x = 3350;
-    boat.y = 905;
-    boat.angle = -0.55; // bow north-east, out of the bay
-    boat.speed = 120;
-    Object.assign(player, { inBoat: true, x: boat.x, y: boat.y, vx: 0, vy: 0,
-      dir: 'right', faceAngle: -0.55 });
-    camBiasY = -310;
-    tide = 0.7;
+    lanternsLit.add(byId('lantern-market').id);
+    Object.assign(boat, { x: 2620, y: 1015, angle: -0.15, speed: 195 });
+    boat.vx = Math.cos(boat.angle) * boat.speed;
+    boat.vy = Math.sin(boat.angle) * boat.speed;
+    Object.assign(player, { inBoat: true, x: boat.x, y: boat.y,
+      vx: boat.vx, vy: boat.vy, moving: true, dir: 'right', faceAngle: -0.15 });
+    stageNpc(16, 1500, 1200, 'waiting for tide'); // keep the shore above her clear
+    stageNpc(13, 2320, 815, 'watching the bay'); // elder whole in frame, not cropped
+    seedProgress(['errand-nets-to-racks', 'errand-rice-to-well',
+      'errand-sail-village-central', 'errand-visit-watchtower'],
+      'errand-sail-bay-shortcut', null, 34, 8,
+      ['relic-banyan-shell', 'relic-well-coin', 'relic-market-bead',
+       'relic-south-compass', 'relic-deep-pearl', 'relic-village-offshore-shell',
+       'relic-bay-pearl']); // already picked up: no marker crowding the hull
+    tide = 0.62;
     rain = 0;
-    setBanner('', 0); // task HUD + chart ring already name the lighthouse
+    playTime = 26; // wind veered partway, reading shows in the HUD panel
+    seaInfo = applyCurrentsAndWind(boat, 0, playTime, tide);
+    currentDistrict = DISTRICTS.find((x) => x.id === 'lighthouse');
+    setBanner('', 0);
+    hide('hud-right', 'hud-hint', 'controls'); // tower + arrows stay clear
   } else if (n === 4) {
-    for (const id of ['lantern-village', 'lantern-pier', 'lantern-mangrove']) lanternsLit.add(byId(id).id);
+    // Market shot: plaza crowd around the lit market lantern, hero mid-throw,
+    // errand/relic HUD panel bottom-left, counters in the task panel.
+    viewZoom = 1.28;
+    for (const id of ['lantern-village', 'lantern-pier', 'lantern-mangrove', 'lantern-market']) {
+      lanternsLit.add(byId(id).id);
+    }
     const market = byId('lantern-market');
-    Object.assign(player, { x: market.x - 92, y: market.y + 58,
-      dir: 'right', faceAngle: 0 });
+    Object.assign(player, { x: market.x - 105, y: market.y + 85, vx: 60, vy: 0,
+      moving: true, dir: 'right', faceAngle: 0 });
     selectedKind = 'bottle';
     player.throwKind = 'bottle';
+    seedProgress(['errand-nets-to-racks', 'errand-rice-to-well',
+      'errand-visit-watchtower', 'errand-light-banyan', 'errand-shells-for-stall'],
+      'errand-lamp-oil-market', 'errand-lamp-oil-market', 41, 7,
+      ['relic-banyan-shell', 'relic-well-coin', 'relic-market-bead',
+       'relic-arch-shell', 'relic-watchtower-key', 'relic-racks-shell',
+       'relic-coast-path-coin']);
+    // Named market crowd ringed around hero + lit lantern, facing inward:
+    // traders, sweepers and the lampkeeper, clear of stalls and HUD panels.
+    stageNpc(4, 1540, 1135, 'selling');
+    stageNpc(25, 1885, 1295, 'selling fish', -1);
+    stageNpc(7, 1865, 1165, 'haggling', -1);
+    stageNpc(23, 1495, 1285, 'sweeping');
+    stageNpc(6, 1540, 1330, 'selling');
+    stageNpc(19, 1815, 1335, 'tending lantern', -1);
+    stageNpc(24, 1650, 1405, 'sweeping');
     const dog = dogGuarding(market);
     const landing = { x: market.x + 6, y: market.y + 178 }; // open path south
     if (dog) {
@@ -517,10 +710,14 @@ function stageShot(n) {
       throwables.push(bottle);
     }
     tide = 0.38;
-    rain = 0.35;
+    rain = 0.18;
+    currentDistrict = DISTRICTS.find((x) => x.id === 'market');
+    districtBannerTimer = 999;
     setBanner('', 0); // centred banner hides behind the tide panel
+    hide('hud-hint');
   }
   refreshRoute();
+  if (n === 3) routePoints = []; // no land ribbon across open water
   updateCamera(0, true);
 }
 
@@ -536,6 +733,9 @@ function summary() {
     lanternsLit: lanternsLit.size, inBoat: !!player.inBoat,
     target: target ? target.name : null, tide: Number(tide.toFixed(3)),
     rain: Number(rain.toFixed(3)), won,
+    errandsDone: errands.completedIds.length,
+    pinnedErrand: errands.pinnedId, carrying: errands.carrying,
+    relicsFound: relics.collectedIds.length, coins: errands.coins,
     district: currentDistrict ? currentDistrict.name : null };
 }
 if (typeof window !== 'undefined') {
