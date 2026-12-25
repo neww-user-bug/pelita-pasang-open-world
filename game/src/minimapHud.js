@@ -492,14 +492,14 @@ export function drawFullMap(ctx, state) {
   if (!ctx || !ctx.canvas) return;
   const p = projector(ctx, 8);
   const u = clamp(Math.min(p.cw, p.ch) / 58, 7, 15);
-  const titleSize = clamp(p.cw / 27, 21, 36);
+  const titleSize = clamp(p.cw / 40, 16, 24); // compact: never swallows top labels
   const task = (state && state.task) || (state && state.target && state.target.name
     ? `Tuju: ${state.target.name}` : 'Nyalakan semua pelita pesisir');
   // Reserve title / legend / tide / north so no label can collide with them.
   ctx.save(); ctx.font = font(titleSize, true);
-  const titleW = Math.min(p.cw - 170, ctx.measureText('Pelita Pasang — Tide Coast').width + 44);
+  const titleW = Math.min(p.cw - 320, ctx.measureText('Tide Coast').width + 40);
   ctx.restore();
-  const titleBox = { x: (p.cw - titleW) / 2, y: 12, w: titleW, h: titleSize + 46 };
+  const titleBox = { x: (p.cw - titleW) / 2, y: 10, w: titleW, h: titleSize + 38 };
   const reserved = [titleBox, legendBox(p),
     { x: tideBox(p).x - 4, y: tideBox(p).y - 34, w: tideBox(p).w + 8, h: tideBox(p).h + 82 },
     { x: p.cw - 72, y: 8, w: 64, h: 84 }];
@@ -535,8 +535,8 @@ export function drawFullMap(ctx, state) {
   }
 
   panel(ctx, titleBox.x, titleBox.y, titleBox.w, titleBox.h);
-  label(ctx, 'Pelita Pasang — Tide Coast', p.cw / 2, titleBox.y + titleSize * 0.72, titleSize, 'center', GOLD);
-  label(ctx, task, p.cw / 2, titleBox.y + titleSize + 26, clamp(p.cw / 58, 13, 18), 'center', '#fff', false);
+  label(ctx, 'Tide Coast', p.cw / 2, titleBox.y + titleSize * 0.72, titleSize, 'center', GOLD);
+  label(ctx, task, p.cw / 2, titleBox.y + titleSize + 22, clamp(p.cw / 64, 12, 16), 'center', '#fff', false);
   drawLegend(ctx, p);
   drawTideGauge(ctx, p, state);
   drawFrameNorth(ctx, p, true);

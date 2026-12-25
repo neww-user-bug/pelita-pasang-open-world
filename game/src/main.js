@@ -562,7 +562,7 @@ function render() {
   drawErrandTargetMarker(ctx, errands, camera, time, view);
   drawParticles();
   ctx.restore();
-  if (!mapOpen && shotMode !== 3) { // boat shot: keep the water/arrows clear
+  if (!mapOpen && shotMode !== 3 && shotMode !== 1) { // cover/boat: no panel over hero
     drawErrandsRelicsHud(ctx, errands, relics,
       { x: 14, y: VIEW_H - 196, w: 322, sea: player.inBoat ? seaInfo : null });
   }
@@ -601,8 +601,9 @@ function stageShot(n) {
     // lantern + great banyan west, village well (errand ring) south, amber
     // route running north-east to the market lantern, task panel and
     // minimap both in frame. Camera biased north so the banyan fits whole.
-    viewZoom = 1.18;
-    camBiasY = -70;
+    viewZoom = 1.55; // hero large and central; banyan + route still frame him
+    camBiasX = -40; // cancel look-ahead so the hero sits mid-frame
+    camBiasY = -30;
     lanternsLit.add(byId('lantern-village').id);
     lanternsLit.add(byId('lantern-pier').id);
     Object.assign(player, { x: 770, y: 1460, vx: 90, vy: -40, moving: true,
@@ -619,7 +620,7 @@ function stageShot(n) {
     currentDistrict = DISTRICTS.find((x) => x.id === 'village');
     districtBannerTimer = 0; // feet label would collide with the well label
     setBanner('', 0);
-    hide('hud-hint');
+    hide('hud-hint', 'hud-task', 'hud-tide', 'controls'); // lanterns + minimap stay
   } else if (n === 2) {
     // Map shot: chart only — every other HUD panel hidden, nothing on top.
     player.x = SPAWN.x;
@@ -638,23 +639,21 @@ function stageShot(n) {
     refreshRoute();
     toggleMap(true);
   } else if (n === 3) {
-    // Boat shot: hull hero-sized (2.1x the old wide framing) and centred
-    // in the lower-middle on open bay water, wake astern, bay-current
-    // arrows drifting north, west and south of her, bay pier to starboard.
-    // At this zoom the lighthouse/windmill/shrine (bases y 520-560) cannot
-    // share the frame with bay water and a lower-middle hull, so the
-    // shore, palms and pier carry the background instead of cropped feet.
-    viewZoom = 1.45;
-    camBiasX = -87; // cancel look-ahead: hull dead centre horizontally
-    camBiasY = -98; // hull at ~72% height, arrow row astern in frame
+    // Boat shot: wide sea crossing — hull low in the bay, wake astern,
+    // current arrows around her, and the lighthouse (3220,300) standing
+    // over the shore she is sailing toward. Zoomed out on purpose so
+    // tower, lantern and water share one frame.
+    viewZoom = 0.68;
+    camBiasX = -87; // cancel look-ahead
+    camBiasY = -435; // lift the frame: whole lighthouse in, hull low
     lanternsLit.add(byId('lantern-village').id);
     lanternsLit.add(byId('lantern-pier').id);
     lanternsLit.add(byId('lantern-market').id);
-    Object.assign(boat, { x: 2620, y: 1015, angle: -0.15, speed: 195 });
+    Object.assign(boat, { x: 2930, y: 1080, angle: -0.5, speed: 195 });
     boat.vx = Math.cos(boat.angle) * boat.speed;
     boat.vy = Math.sin(boat.angle) * boat.speed;
     Object.assign(player, { inBoat: true, x: boat.x, y: boat.y,
-      vx: boat.vx, vy: boat.vy, moving: true, dir: 'right', faceAngle: -0.15 });
+      vx: boat.vx, vy: boat.vy, moving: true, dir: 'right', faceAngle: -0.5 });
     stageNpc(16, 1500, 1200, 'waiting for tide'); // keep the shore above her clear
     stageNpc(13, 2320, 815, 'watching the bay'); // elder whole in frame, not cropped
     seedProgress(['errand-nets-to-racks', 'errand-rice-to-well',
@@ -669,7 +668,7 @@ function stageShot(n) {
     seaInfo = applyCurrentsAndWind(boat, 0, playTime, tide);
     currentDistrict = DISTRICTS.find((x) => x.id === 'lighthouse');
     setBanner('', 0);
-    hide('hud-right', 'hud-hint', 'controls'); // tower + arrows stay clear
+    hide('hud-right', 'hud-hint', 'controls', 'hud-task', 'hud-tide'); // tower clear
   } else if (n === 4) {
     // Market shot: plaza crowd around the lit market lantern, hero mid-throw,
     // errand/relic HUD panel bottom-left, counters in the task panel.

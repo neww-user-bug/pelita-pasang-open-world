@@ -2,14 +2,15 @@
 [![rank](https://make.fun/badge/best-open-world-game-20261224-0000/neww-user-bug/pelita-pasang-open-world/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
 [![reward](https://make.fun/badge/best-open-world-game-20261224-0000/neww-user-bug/pelita-pasang-open-world/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
 
-# Pelita Pasang — Tide Lanterns
+# Pelita Pasang — 5 Districts, 5 Lanterns, 16 Errands, 22 Relics
 
-A seamless coastal open world in plain canvas 2D — no libraries, no network, runs offline.
-At dusk, the tide is turning across five districts — Kampung Panggung, Pasar Pelita,
-Dermaga Selatan, Hutan Bakau and Bukit Mercusuar — and five tide lanterns, one in each
-district, guard the shore paths. Roam freely on foot through village lanes, market plaza,
-mangrove mud and lighthouse hill, or take the boat out over open sea. Light every lantern
-before the rising tide floods the low road home.
+One seamless coastal open world (plain canvas 2D, no libraries, offline): **5 districts**
+to roam — Kampung Panggung, Pasar Pelita, Dermaga Selatan, Hutan Bakau, Bukit Mercusuar —
+**5 tide lanterns** to light in **any order**, **16 village errands** and **22 hidden relics**,
+travelled **on foot or by boat**. The transformative rule is the **rising tide**: as the
+pasang climbs it floods the low roads and shallows, cutting land routes and forcing you
+onto the water, while **throwing stones, bottles and cans** makes splashes and clatter
+that villagers hear and turn toward. Beat the flood home before the shore paths drown.
 
 There is more to do than the lanterns. Sixteen village errands send you carrying, fetching,
 delivering and throwing your way across the coast, and twenty-two tide relics lie hidden
