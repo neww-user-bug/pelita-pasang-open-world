@@ -1,14 +1,11 @@
 // Pelita Pasang — Tide Lanterns: integration layer wiring world, renderer,
 // player/boat, sound, fishers and HUD into one open-world errand.
 import { WORLD, DISTRICTS, LANDMARKS, LANTERNS, PIERS, SPAWN, groundAt, districtAt, isWater } from './worldMap.js';
-import { drawWorld, drawCharacter } from './renderCoast.js';
+import { drawWorld } from './renderCoast.js';
 import { createPlayer, createBoat, updatePlayer, tryBoardOrLeave, throwThrowable, updateThrowable } from './playerBoat.js';
 import { createSoundKit } from './throwAndSound.js';
 import { createFishers, updateFishers } from './npcFishers.js';
 import { drawMinimap, drawFullMap, routeRibbonPoints, updateHud } from './minimapHud.js';
-import { createTideState, ringTideBell, updateTide, tideModeLabel, nearestBell,
-  createGlideState, tryLaunchGlide, updateGlide, nearestLaunch,
-  drawTideBells, drawKiteSpots, drawKiteGlide, drawTideSigns } from './tideBellKite.js';
 import { createErrandState, createRelicState, updateErrands, collectRelicsNear,
   applyCurrentsAndWind, pinNextErrand, activeErrand, errandObjective,
   errandSummary, relicCounts, drawRelicMarkers, drawCurrentArrows,
@@ -54,14 +51,10 @@ const sound = createSoundKit();
 const lanternsLit = new Set();
 const throwables = [];
 const particles = [];
-const errands = createErrandState(); // 24 village errands, one pinned
-const relics = createRelicState(); // 30 tide relics, land + sea + sandbar
+const errands = createErrandState(); // 16 village errands, one pinned
+const relics = createRelicState(); // 22 tide relics, land + sea
 const throwLandings = []; // throws landed this frame, for throw errands
 let seaInfo = null; // last applyCurrentsAndWind reading, for HUD + drift
-const tideState = createTideState(); // bell owns the sea after first ring
-const glide = createGlideState(); // layangan kite flight
-const bellRings = []; // rings this frame, for bell errands
-const glideLandings = []; // kite landings this frame, for glide errands
 const camera = { x: 0, y: 0, w: VIEW_W, h: VIEW_H };
 let camBiasX = 0; // shot staging only: centre the hull against look-ahead
 let camBiasY = 0; // shot staging only: frame a landmark above the player
@@ -185,46 +178,6 @@ function throwSelected(aimAngle) {
   sound.throwWhoosh(selectedKind);
 }
 
-function ringBell() {
-  if (player.inBoat || glide.active) {
-    hintText = 'Step ashore to ring the tide bell (B)';
-    return;
-  }
-  const result = ringTideBell(tideState, player, tide);
-  if (!result) {
-    const near = nearestBell(player, 99999);
-    hintText = near
-      ? `🔔 Find a tide-bell post — nearest ${near.name}, ${Math.round(near.dist / 12)} m (B)`
-      : '🔔 Find a tide-bell post (B)';
-    setBanner(hintText, 2.6);
-    return;
-  }
-  bellRings.push({ mode: result.mode, bellId: result.bell.id });
-  if (sound.bell) sound.bell();
-  burstSparks(result.bell.x, result.bell.y - 70, 36, ['#7fd4c9', '#ffe9b0', '#ffffff']);
-  setBanner(result.mode === 'high'
-    ? '🔔 TIDE HIGH — air naik! Jalan rendah banjir, jalur perahu terbuka 🌊'
-    : '🔔 TIDE LOW — air surut! Jembatan pasir muncul, jalan kaki menyeberang 🏝', 4.2);
-  hintText = result.mode === 'high'
-    ? '🌊 Flooded roads — sail or glide (G), or ring B again to drain'
-    : '🏝 Sandbars exposed — walk the causeways, ring B again to flood';
-}
-
-function launchKite() {
-  if (glide.active) return;
-  const launch = tryLaunchGlide(player, glide, keys);
-  if (!launch) {
-    const near = nearestLaunch(player, 99999);
-    hintText = near
-      ? `🪁 Kite launches are on high points — nearest ${near.name}, ${Math.round(near.dist / 12)} m (G)`
-      : '🪁 Find a kite launch on a high point (G)';
-    setBanner(hintText, 2.6);
-    return;
-  }
-  burstSparks(player.x, player.y - 30, 24, ['#ff9ec4', '#ffd23e', '#7fd4c9']);
-  setBanner(`🪁 Terbang dari ${launch.name} — WASD steer, Shift dive, land in a pink ring`, 3.4);
-}
-
 function onThrowableLanded(p) {
   throwLandings.push({ x: p.x, y: p.y }); // throw errands read this
   sound.landOnSurface(p.kind, groundAt(p.x, p.y, tide), rain);
@@ -290,8 +243,6 @@ function updateErrandsRelicsSea(dt) {
     throwLandings: throwLandings.splice(0),
     relicsPicked: picked.length,
     boat,
-    bellRings: bellRings.splice(0),
-    glideLandings: glideLandings.splice(0),
   });
   for (const ev of events) {
     if (ev.type === 'errand-complete' || ev.type === 'errands-all-complete') {
@@ -355,10 +306,9 @@ function rainAt(t) {
 
 function updateWeather(dt) {
   playTime += dt;
-  const autoTide = 0.15 + 0.8 * clamp(playTime / TIDE_SECONDS, 0, 1);
-  tide = updateTide(tideState, tide, dt, autoTide);
+  tide = 0.15 + 0.8 * clamp(playTime / TIDE_SECONDS, 0, 1);
   rain = rainAt(playTime);
-  if (tide > 0.7 && !tideWarned && !tideState.manual) {
+  if (tide > 0.7 && !tideWarned) {
     tideWarned = true;
     setBanner('The tide is high — low paths are drowning', 4);
   }
@@ -410,8 +360,6 @@ if (typeof window !== 'undefined') {
         setBanner(`Titipan: ${next.title} — ${obj ? obj.label : next.hint}`, 3.4);
       } else setBanner('Semua titipan kampung selesai', 3);
     }
-    else if (e.code === 'KeyB') ringBell();
-    else if (e.code === 'KeyG') launchKite();
     else if (e.code === 'KeyM' || e.code === 'Tab') { e.preventDefault(); toggleMap(); }
     else if (e.code === 'Escape' && mapOpen) toggleMap(false);
   });
@@ -449,13 +397,6 @@ if (canvas && canvas.addEventListener) {
   });
 }
 if (titleCard && titleCard.addEventListener) titleCard.addEventListener('click', dismissTitle);
-for (const [id, fn] of [['btn-bell', ringBell], ['btn-kite', launchKite]]) {
-  const btn = $(id);
-  if (btn && btn.addEventListener) btn.addEventListener('click', () => {
-    if (!started) dismissTitle();
-    fn();
-  });
-}
 
 function taskText() {
   if (won) return 'Errand complete — every lantern burns';
@@ -465,16 +406,7 @@ function taskText() {
 }
 
 function computeHint() {
-  if (glide.active) return '🪁 Gliding — WASD steer · Shift dive · land in a pink ring';
-  const bellNear = !player.inBoat && nearestBell(player);
-  if (bellNear) {
-    return tideState.mode === 'high'
-      ? '🔔 B — ring the tide bell: drain to TIDE LOW, expose sandbars 🏝'
-      : '🔔 B — ring the tide bell: flood to TIDE HIGH, open boat routes 🌊';
-  }
-  const kiteNear = !player.inBoat && nearestLaunch(player);
-  if (kiteNear) return `🪁 G — launch the layangan kite from ${kiteNear.name}`;
-  if (won) return 'Free roam: ring the bell, glide the bay, row home.';
+  if (won) return 'Free roam: row the bay, tease the dogs, watch the tide.';
   for (const l of LANTERNS) {
     if (!lanternsLit.has(l.id) && dist(player.x, player.y, l.x, l.y) < 90) {
       if (dogBlocks(l)) {
@@ -493,15 +425,14 @@ function computeHint() {
     return `${sea} · M chart · N titipan`;
   }
   if (dist(player.x, player.y, boat.x, boat.y) < 150) return 'E — board the boat';
-  if (tide > 0.7) return '🌊 TIDE HIGH — low roads flooded · B at a bell drains them';
+  if (tide > 0.7) return '⚠ High tide — low paths are under water';
   if (hintText) return hintText;
   return `${selectedKind} in hand · Q/click throw · 1/2/3 swap · M map`;
 }
 
 function hudState() {
   return { player, boat, target, lanternsLit, tide, rain, time, task: taskText(),
-    hint: computeHint(), tideRising: !tideState.manual && playTime < TIDE_SECONDS,
-    tideMode: tideState.mode, gliding: glide.active, routePoints,
+    hint: computeHint(), tideRising: playTime < TIDE_SECONDS, routePoints,
     dogs, npcs, throwables, errands, relics, sea: seaInfo,
     errandSummary: errandSummary(errands), relicCounts: relicCounts(relics) };
 }
@@ -518,20 +449,16 @@ function paintHud() {
     const pinned = activeErrand(errands);
     const obj = pinned ? errandObjective(errands, pinned) : null;
     sub.textContent = won
-      ? `The shore paths glow · Titipan ${es.done}/${es.total} · Relik ${rc.found}/${rc.total} · 5 districts`
+      ? `The shore paths glow · Titipan ${es.done}/${es.total} · Relik ${rc.found}/${rc.total}`
       : `${lanternsLit.size}/${LANTERNS.length} flames · Titipan ${es.done}/${es.total} · ` +
-        `Relik ${rc.found}/${rc.total} · 5 districts` +
-        (obj ? ` — ${obj.label} (N)` : '');
+        `Relik ${rc.found}/${rc.total} · Koin ${es.coins}` +
+        (obj ? ` — ${obj.label} (N ganti)` : '');
   }
   const tideEl = $('hud-tide-text');
   if (tideEl) {
     const pct = Math.round(tide * 100);
-    const mode = tideModeLabel(tideState, tide);
-    tideEl.textContent = mode === 'TIDE HIGH'
-      ? `🔔 TIDE HIGH ${pct}% 🌊 jalan banjir`
-      : mode === 'TIDE LOW'
-        ? `🔔 TIDE LOW ${pct}% 🏝 pasir muncul`
-        : `🔔 TIDE RISING ${pct}% — B at a bell flips it`;
+    tideEl.textContent = tide > 0.7 ? `⚠ Pasang ${pct}% — air naik, cari tempat tinggi!`
+      : `Pasang ${pct}% — ${rain > 0.05 ? 'hujan' : 'senja tenang'}`;
   }
   const fill = $('tide-fill');
   if (fill) fill.style.width = `${Math.round(tide * 100)}%`;
@@ -593,22 +520,8 @@ function update(dt) {
   throwCooldown = Math.max(0, throwCooldown - dt);
   bannerTimer = Math.max(0, bannerTimer - dt);
   districtBannerTimer = Math.max(0, districtBannerTimer - dt);
-  if (glide.active) {
-    const landed = updateGlide(player, glide, keys, dt, tide);
-    if (landed) {
-      glideLandings.push({ x: landed.x, y: landed.y, zone: landed.zone });
-      burstSparks(player.x, player.y - 16, 26, ['#ff9ec4', '#ffd23e', '#ffffff']);
-      if (sound.bell) sound.bell();
-      setBanner(landed.zoneName
-        ? `🪁 Mendarat di ${landed.zoneName}!`
-        : landed.water
-          ? `🪁 Splash! Washed up at ${landed.washedTo || 'the shore'}`
-          : '🪁 Mendarat — kite folded, feet dry', 3.2);
-    }
-  } else {
-    const events = updatePlayer(player, boat, keys, dt, tide);
-    handlePlayerEvents(events);
-  }
+  const events = updatePlayer(player, boat, keys, dt, tide);
+  handlePlayerEvents(events);
   updateFishers(npcs, dt, player);
   updateDogs(dt);
   updateThrowables(dt);
@@ -640,22 +553,13 @@ function render() {
   drawWorld(ctx, { camera: { x: camera.x, y: camera.y, w: view.w, h: view.h },
     time, tide, rain, player, boat, target, lanternsLit,
     routePoints, dogs, npcs: shotNpcs, throwables, errands, relics, sea: seaInfo,
-    gliding: glide.active,
     banner: bannerTimer > 0 ? bannerText : '',
     districtName: districtBannerTimer > 0 && currentDistrict ? currentDistrict.name : '' });
   // Sea + errand layer over the world: current arrows on the water, glinting
   // relics, and the pinned errand's pulsing target ring.
-  drawTideSigns(ctx, camera, time, view, tide);
-  drawKiteSpots(ctx, camera, time, view, player, glide.active);
-  drawTideBells(ctx, camera, time, view, tideState, player);
   drawCurrentArrows(ctx, camera, time, tide, view);
   drawRelicMarkers(ctx, relics, camera, time, view);
   drawErrandTargetMarker(ctx, errands, camera, time, view);
-  drawKiteGlide(ctx, player, glide, camera, time);
-  if (glide.active) { // hero in front of kite + strings, big and readable
-    drawCharacter(ctx, player.x - camera.x, player.y - 44 - camera.y,
-      { dir: player.dir === 'left' ? -1 : 1, moving: true, time, scale: 1.85 });
-  }
   drawParticles();
   ctx.restore();
   if (!mapOpen && shotMode !== 3 && shotMode !== 1) { // cover/boat: no panel over hero
@@ -693,58 +597,32 @@ function stageShot(n) {
       activity, say: '', sayTimer: 0, timer: 999, dirX, dirY: 0 });
   };
   if (n === 1) {
-    // Cover: hero gliding a layangan kite, big and centre, over the bay
-    // shore road the tide bell has just flooded. Bell post left, lit
-    // lighthouse + beam + lantern top-right, boat in the bay below,
-    // landing ring on the flooded road, task counters + tide panel +
-    // lanterns + minimap all readable, no banner over the centre.
-    viewZoom = 0.95; // east-edge camera clamp centres the hero
-    camBiasX = 88; // hero dead centre, bell left, lighthouse right
-    camBiasY = -231; // kite centre, hero below it, tower + beam in frame
+    // Cover: hero on the village lane among the stilt houses, lit banyan
+    // lantern + great banyan west, village well (errand ring) south, amber
+    // route running north-east to the market lantern, task panel and
+    // minimap both in frame. Camera biased north so the banyan fits whole.
+    viewZoom = 1.4; // hero large and central; banyan, route + objective frame him
+    camBiasX = -40; // cancel look-ahead so the hero sits mid-frame
+    camBiasY = 10; // drop the frame a touch: district sign clears the top edge
     lanternsLit.add(byId('lantern-village').id);
     lanternsLit.add(byId('lantern-pier').id);
-    lanternsLit.add(byId('lantern-lighthouse').id);
-    Object.assign(player, { x: 2950, y: 700, vx: -195, vy: 267, moving: true,
-      inBoat: false, dir: 'left', faceAngle: 2.2, throwKind: 'stone' });
-    Object.assign(boat, { x: 3300, y: 950, angle: -0.5, speed: 120,
-      vx: 105, vy: -58 });
-    // Real glide state mid-flight, trail streaming behind the hero.
-    glide.active = true;
-    glide.alt = 118;
-    glide.angle = 2.2; // gliding SW, down to the landing ring
-    glide.speed = 330;
-    glide.fromId = 'kite-lighthouse';
-    glide.trail = [];
-    for (let i = 0; i < 26; i++) {
-      const u = i / 25;
-      glide.trail.push({ x: 2950 - Math.cos(2.2) * 330 * (1 - u) * 0.9,
-        y: 700 - Math.sin(2.2) * 330 * (1 - u) * 0.9 - Math.sin(u * 9) * 9,
-        alt: 150 - u * 32 });
-    }
-    // The bell has just been rung: sea at HIGH, roads under water.
-    tideState.manual = true;
-    tideState.mode = 'high';
-    tideState.target = 0.92;
-    tideState.rings = 3;
-    tideState.lastBellId = 'bell-bay';
-    tideState.pulse = 0.85;
-    seedProgress(['errand-nets-to-racks', 'errand-rice-to-well',
-      'errand-visit-watchtower', 'errand-bell-flood-bay',
-      'errand-light-banyan', 'errand-sail-village-central'],
-      'errand-glide-bay-landing', null, 47, 9,
-      ['relic-banyan-shell', 'relic-well-coin', 'relic-market-bead',
-       'relic-arch-shell', 'relic-watchtower-key', 'relic-south-compass',
-       'relic-bay-sandbar-coin']);
-    stageNpc(13, 2760, 715, 'watching the flood');
-    stageNpc(16, 3180, 800, 'waiting for tide', -1);
-    tide = 0.92;
+    Object.assign(player, { x: 770, y: 1460, vx: 90, vy: -40, moving: true,
+      dir: 'right', faceAngle: -0.45, throwKind: 'stone' });
+    Object.assign(boat, { x: 620, y: 2090, angle: -0.4, speed: 0, vx: 0, vy: 0 });
+    seedProgress(['errand-nets-to-racks', 'errand-visit-watchtower'],
+      'errand-rice-to-well', 'errand-rice-to-well', 11, 3,
+      ['relic-banyan-shell', 'relic-well-coin', 'relic-village-pier-shell', 'relic-coast-path-coin']);
+    stageNpc(0, 700, 1385, 'mending nets');
+    stageNpc(1, 880, 1520, 'carrying fish', -1);
+    stageNpc(2, 610, 1585, 'gathering shells');
+    tide = 0.34;
     rain = 0;
-    time = 4.36; // lighthouse beam sweeping SW across the frame
-    playTime = 40;
-    currentDistrict = DISTRICTS.find((x) => x.id === 'lighthouse');
-    districtBannerTimer = 0;
-    setBanner('', 0); // no banner covering the centre
-    hide('hud-hint'); // counters, tide, lanterns, minimap, controls stay
+    currentDistrict = DISTRICTS.find((x) => x.id === 'village');
+    districtBannerTimer = 0; // feet label would collide with the well label
+    setBanner('', 0);
+    // Objective panel stays on the cover: a frozen frame must say what
+    // the game asks of you (lanterns, errands, relics) without a caption.
+    hide('hud-hint', 'hud-tide', 'controls'); // task + lanterns + minimap stay
   } else if (n === 2) {
     // Map shot: chart only — every other HUD panel hidden, nothing on top.
     player.x = SPAWN.x;
@@ -759,7 +637,7 @@ function stageShot(n) {
     rain = 0;
     currentDistrict = districtAt(player.x, player.y);
     setBanner('', 0);
-    hide('hud-task', 'hud-tide', 'hud-right', 'hud-hint', 'controls', 'btn-bell', 'btn-kite');
+    hide('hud-task', 'hud-tide', 'hud-right', 'hud-hint', 'controls');
     refreshRoute();
     toggleMap(true);
   } else if (n === 3) {
@@ -792,7 +670,7 @@ function stageShot(n) {
     seaInfo = applyCurrentsAndWind(boat, 0, playTime, tide);
     currentDistrict = DISTRICTS.find((x) => x.id === 'lighthouse');
     setBanner('', 0);
-    hide('hud-right', 'hud-hint', 'controls', 'hud-task', 'hud-tide', 'btn-bell', 'btn-kite'); // tower clear
+    hide('hud-right', 'hud-hint', 'controls', 'hud-tide'); // tower clear; objective stays
   } else if (n === 4) {
     // Market shot: plaza crowd around the lit market lantern, hero mid-throw,
     // errand/relic HUD panel bottom-left, counters in the task panel.
@@ -837,10 +715,10 @@ function stageShot(n) {
     currentDistrict = DISTRICTS.find((x) => x.id === 'market');
     districtBannerTimer = 999;
     setBanner('', 0); // centred banner hides behind the tide panel
-    hide('hud-hint', 'btn-bell', 'btn-kite');
+    hide('hud-hint');
   }
   refreshRoute();
-  if (n === 1 || n === 3) routePoints = []; // cover/boat: no ribbon over hero
+  if (n === 3) routePoints = []; // no land ribbon across open water
   updateCamera(0, true);
 }
 
@@ -859,9 +737,6 @@ function summary() {
     errandsDone: errands.completedIds.length,
     pinnedErrand: errands.pinnedId, carrying: errands.carrying,
     relicsFound: relics.collectedIds.length, coins: errands.coins,
-    tideMode: tideState.mode, tideManual: tideState.manual, bellRings: tideState.rings,
-    gliding: glide.active, glideAlt: Math.round(glide.alt),
-    camera: { x: Math.round(camera.x), y: Math.round(camera.y), zoom: viewZoom },
     district: currentDistrict ? currentDistrict.name : null };
 }
 if (typeof window !== 'undefined') {
@@ -876,7 +751,7 @@ let lastStamp = 0;
 function frame(stamp) {
   const dt = lastStamp ? clamp((stamp - lastStamp) / 1000, 0, 0.05) : 0.016;
   lastStamp = stamp;
-  if (!shotMode) time += dt; // frozen clock: deterministic screenshots
+  time += dt;
   frameCount += 1;
   // Shot mode: frozen tide/rain/dogs/throwables for deterministic frames.
   if (!shotMode && started && !mapOpen) update(dt);

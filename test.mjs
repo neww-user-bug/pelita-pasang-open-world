@@ -1,9 +1,5 @@
 // Pelita Pasang headless logic tests. Run: node test.mjs
-import { WORLD, DISTRICTS, LANTERNS, PIERS, SPAWN, TIDE_BELLS, KITE_LAUNCHES,
-  KITE_LANDINGS, SANDBARS, groundAt, isWater } from './game/src/worldMap.js';
-import { createTideState, ringTideBell, updateTide, tideModeLabel, nearestBell,
-  createGlideState, tryLaunchGlide, updateGlide, nearestLaunch, landingZoneAt,
-  TIDE_HIGH, TIDE_LOW } from './game/src/tideBellKite.js';
+import { WORLD, DISTRICTS, LANTERNS, PIERS, SPAWN, groundAt, isWater } from './game/src/worldMap.js';
 import { ERRAND_KINDS, VILLAGE_ERRANDS, TIDE_RELICS, createErrandState,
   updateErrands, errandSummary, createRelicState, collectRelicsNear,
   relicCounts, windAt, sailingWindFactor, currentAt, applyCurrentsAndWind,
@@ -84,11 +80,11 @@ try {
 ok('sound kit no-throw', soundOk);
 
 // errands: count, kinds and district coverage
-ok('24 errands', VILLAGE_ERRANDS.length === 24);
-ok('8 errand kinds', Object.keys(ERRAND_KINDS).length === 8 &&
+ok('16 errands', VILLAGE_ERRANDS.length === 16);
+ok('6 errand kinds', Object.keys(ERRAND_KINDS).length === 6 &&
   VILLAGE_ERRANDS.every((e) => ERRAND_KINDS[e.kind]));
 ok('all errand kinds used',
-  new Set(VILLAGE_ERRANDS.map((e) => e.kind)).size === 8);
+  new Set(VILLAGE_ERRANDS.map((e) => e.kind)).size === 6);
 ok('errands span 5 districts',
   new Set(VILLAGE_ERRANDS.map((e) => e.district)).size === 5 &&
   VILLAGE_ERRANDS.every((e) => DISTRICTS.some((d) => d.id === e.district)));
@@ -133,8 +129,8 @@ ok('gather completes at need', es3.completedIds.includes(gather.id) &&
   es3.gathered[gather.id] === gather.need);
 
 // relics: count, land/sea split, pickup near a relic (once only)
-ok('30 relics, 8 at sea', TIDE_RELICS.length === 30 &&
-  TIDE_RELICS.filter((r) => r.sea).length === 8);
+ok('22 relics, 7 at sea', TIDE_RELICS.length === 22 &&
+  TIDE_RELICS.filter((r) => r.sea).length === 7);
 const rs1 = createRelicState();
 const landRelic = TIDE_RELICS.find((r) => !r.sea);
 const got = collectRelicsNear(rs1, { x: landRelic.x, y: landRelic.y, inBoat: false });
@@ -177,96 +173,6 @@ ok('relics + errand spots in-world',
     e.toSpot.y >= 0 && e.toSpot.y <= WORLD.h &&
     (!e.fromSpot || (e.fromSpot.x >= 0 && e.fromSpot.x <= WORLD.w &&
       e.fromSpot.y >= 0 && e.fromSpot.y <= WORLD.h))));
-
-
-// ---- v4: tide bell flips the sea, sandbars surface and drown
-ok('5 tide bells, one per district', TIDE_BELLS.length === 5 &&
-  new Set(TIDE_BELLS.map((b) => b.district)).size === 5);
-ok('4 kite launches + 4 landing rings',
-  KITE_LAUNCHES.length === 4 && KITE_LANDINGS.length === 4);
-ok('3 sandbars', SANDBARS.length === 3);
-ok('bay sandbar dry at low, drowned at high',
-  groundAt(2650, 1075, TIDE_LOW) === 'sand' &&
-  groundAt(2650, 1075, TIDE_HIGH) === 'water');
-ok('bay shore road floods at high, dry at low',
-  groundAt(2950, 839, TIDE_LOW) !== 'water' &&
-  groundAt(2950, 839, TIDE_HIGH) === 'water');
-ok('east coast road floods at high',
-  groundAt(2900, 1870, TIDE_LOW) !== 'water' &&
-  groundAt(2900, 1870, TIDE_HIGH) === 'water');
-ok('lanterns + spawn stay dry at high tide',
-  LANTERNS.every((l) => !isWater(l.x, l.y, TIDE_HIGH)) &&
-  !isWater(SPAWN.x, SPAWN.y, TIDE_HIGH));
-
-const bellState = createTideState();
-ok('bell needs a bell post', ringTideBell(bellState, { x: 1800, y: 1400 }, 0.2) === null &&
-  !bellState.manual);
-ok('nearest bell from spawn is village bell',
-  nearestBell({ x: SPAWN.x, y: SPAWN.y }, 99999)?.id === 'bell-village');
-const ring1 = ringTideBell(bellState, { x: SPAWN.x, y: SPAWN.y }, 0.2);
-ok('first ring floods to HIGH', ring1?.mode === 'high' &&
-  bellState.target === TIDE_HIGH && tideModeLabel(bellState, 0.2) === 'TIDE HIGH');
-let tideNow = 0.2;
-for (let i = 0; i < 600; i++) tideNow = updateTide(bellState, tideNow, 1 / 60, 0.2);
-ok('tide swings up to HIGH target', Math.abs(tideNow - TIDE_HIGH) < 0.001);
-const ring2 = ringTideBell(bellState, { x: SPAWN.x, y: SPAWN.y }, tideNow);
-ok('second ring drains to LOW', ring2?.mode === 'low' &&
-  bellState.target === TIDE_LOW && tideModeLabel(bellState, tideNow) === 'TIDE LOW');
-for (let i = 0; i < 900; i++) tideNow = updateTide(bellState, tideNow, 1 / 60, 0.9);
-ok('tide swings down to LOW target (bell beats clock)',
-  Math.abs(tideNow - TIDE_LOW) < 0.001 && bellState.rings === 2);
-ok('auto tide before first ring', updateTide(createTideState(), 0.15, 0.016, 0.5) === 0.5);
-
-// bell + glide errands complete from their events
-const esBell = createErrandState();
-updateErrands(esBell, { x: SPAWN.x, y: SPAWN.y, inBoat: false },
-  { bellRings: [{ mode: 'high' }] });
-ok('bell errand completes on HIGH ring',
-  esBell.completedIds.includes('errand-bell-flood-bay') &&
-  !esBell.completedIds.includes('errand-bell-drain-sandbar'));
-updateErrands(esBell, { x: SPAWN.x, y: SPAWN.y, inBoat: false },
-  { bellRings: [{ mode: 'low' }] });
-ok('bell errand completes on LOW ring',
-  esBell.completedIds.includes('errand-bell-drain-sandbar'));
-const esGlide = createErrandState();
-updateErrands(esGlide, { x: 2940, y: 785, inBoat: false },
-  { glideLandings: [{ x: 2940, y: 785 }] });
-ok('glide errand completes on ring landing',
-  esGlide.completedIds.includes('errand-glide-bay-landing'));
-const esSand = createErrandState();
-updateErrands(esSand, { x: 2650, y: 1075, inBoat: true }, {});
-ok('sandbar visit needs feet, not hull',
-  !esSand.completedIds.includes('errand-visit-bay-sandbar'));
-updateErrands(esSand, { x: 2650, y: 1075, inBoat: false }, {});
-ok('sandbar visit completes on foot',
-  esSand.completedIds.includes('errand-visit-bay-sandbar'));
-
-// ---- v4: kite glide launches, steers, lands in the ring
-const gp = createPlayer(), glide1 = createGlideState();
-ok('kite needs a high point', tryLaunchGlide(gp, glide1, {}) === null && !glide1.active);
-gp.x = KITE_LAUNCHES[0].x; gp.y = KITE_LAUNCHES[0].y;
-ok('nearest launch is lighthouse kite',
-  nearestLaunch(gp)?.id === 'kite-lighthouse');
-const launched = tryLaunchGlide(gp, glide1, { down: true, left: true });
-ok('kite launches airborne', !!launched && glide1.active && glide1.alt > 100);
-const gx0 = gp.x, gy0 = gp.y;
-let landing = null;
-for (let i = 0; i < 900 && !landing; i++) {
-  landing = updateGlide(gp, glide1, { down: true, left: true }, 1 / 60, TIDE_HIGH);
-}
-ok('glide travels and lands', !!landing && !glide1.active &&
-  Math.hypot(gp.x - gx0, gp.y - gy0) > 700 && glide1.landings === 1);
-ok('glide trail recorded', glide1.trail.length > 10);
-ok('landing ring lookup', landingZoneAt(2940, 785)?.id === 'land-bay-pier' &&
-  landingZoneAt(1800, 1400) === null);
-// splash landing washes up at a ring instead of stranding the player
-const sp = createPlayer(), glide2 = createGlideState();
-sp.x = KITE_LAUNCHES[0].x; sp.y = KITE_LAUNCHES[0].y;
-tryLaunchGlide(sp, glide2, { right: true });
-sp.x = 3200; sp.y = 1150; glide2.alt = 0.1; glide2.angle = 0;
-const splash = updateGlide(sp, glide2, {}, 1 / 60, TIDE_HIGH);
-ok('water landing splashes to a ring', !!splash && splash.water &&
-  !!splash.washedTo && !isWater(sp.x, sp.y, TIDE_HIGH));
 
 console.log(`PASS ${pass}/${total}`);
 process.exit(pass === total ? 0 : 1);

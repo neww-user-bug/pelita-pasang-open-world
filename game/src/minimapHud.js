@@ -1,7 +1,7 @@
 // Pelita Pasang — minimap, full-map overlay, route ribbon, HUD text.
 // Drawn for small-size legibility: smoothed organic coast, blob districts,
 // collision-free labels, bold amber route, oversized markers.
-import { WORLD, DISTRICTS, LANDMARKS, LANTERNS, PIERS, PATHS, TIDE_BELLS, KITE_LAUNCHES, groundAt } from './worldMap.js';
+import { WORLD, DISTRICTS, LANDMARKS, LANTERNS, PIERS, PATHS, groundAt } from './worldMap.js';
 
 const TERRAIN = { water: '#17617f', sand: '#ecd29a', grass: '#69a85e', wood: '#a4744a', stone: '#a8a49b', mud: '#57744e' };
 const GOLD = '#ffd34d';
@@ -387,18 +387,6 @@ function triangle(ctx, x, y, size, angle, fill) {
   ctx.fill(); ctx.stroke();
   ctx.restore();
 }
-function drawBellsKites(ctx, p, size) {
-  for (const b of TIDE_BELLS || []) {
-    const x = p.px(b.x), y = p.py(b.y);
-    dot(ctx, x, y, size * 0.82, '#0e5a6e', '#7fd4c9', 2.2);
-    label(ctx, '🔔', x, y + size * 0.06, size * 1.05, 'center', '#fff');
-  }
-  for (const l of KITE_LAUNCHES || []) {
-    const x = p.px(l.x), y = p.py(l.y);
-    dot(ctx, x, y, size * 0.82, '#7a2440', '#ff9ec4', 2.2);
-    label(ctx, '🪁', x, y + size * 0.06, size * 1.05, 'center', '#fff');
-  }
-}
 function drawBoat(ctx, p, state, size) {
   const boat = state && state.boat;
   if (boat) triangle(ctx, p.px(boat.x), p.py(boat.y), size, boat.angle ?? boat.dir ?? 0, '#12a594');
@@ -441,7 +429,6 @@ export function drawMinimap(ctx, state) {
   drawPaths(ctx, p, Math.max(1.8, u * 0.5));
   drawRoute(ctx, p, state, clamp(u / 7, 0.45, 0.8));
   drawPiers(ctx, p, u * 1.25);
-  drawBellsKites(ctx, p, u * 1.15);
   drawLanterns(ctx, p, state, u * 0.85);
   drawBoat(ctx, p, state, u * 1.15);
   drawTargetRing(ctx, p, state, u * 0.95);
@@ -466,7 +453,6 @@ function panel(ctx, x, y, w, h) {
   ctx.restore();
 }
 const LEGEND_ROWS = [['●', GOLD, 'Lantern lit'], ['●', '#9aa3ab', 'Lantern dark'],
-  ['🔔', '#7fd4c9', 'Tide bell (B)'], ['🪁', '#ff9ec4', 'Kite launch (G)'],
   ['⚓', '#7db8e8', 'Pier'], ['▲', '#ffffff', 'You'], ['▶', '#2dd4bf', 'Boat'],
   ['━', AMBER, 'Route']];
 function legendBox(p) {
@@ -524,7 +510,6 @@ export function drawFullMap(ctx, state) {
   drawRoute(ctx, p, state, clamp(u / 9, 0.8, 1.5));
   drawLandmarkIcons(ctx, p, u * 0.95);
   drawPiers(ctx, p, u * 1.35);
-  drawBellsKites(ctx, p, u * 1.25);
   drawLanterns(ctx, p, state, u * 0.82);
   drawBoat(ctx, p, state, u * 1.3);
   drawTargetRing(ctx, p, state, u);
